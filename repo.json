@@ -1,0 +1,28 @@
+[
+  {
+    "Author": "ssoe",
+    "Name": "HuntMe",
+    "InternalName": "HuntMe",
+    "AssemblyVersion": "0.1.0.0",
+    "Description": "Displays live S-rank respawn cycles, spawn conditions, weather forecasts, and S-rank zone mapping.",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/ssoe/HuntMe",
+    "Tags": [
+      "hunt",
+      "s-rank",
+      "mapping",
+      "utility"
+    ],
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "LoadPriority": 0,
+    "Punchline": "S-Rank tracker, spawn guide, and S-rank mapping.",
+    "AcceptsFeedback": true,
+    "LastUpdate": 0,
+    "DownloadLinkInstall": "https://github.com/ssoe/HuntMe/releases/latest/download/latest.zip",
+    "DownloadLinkUpdate": "https://github.com/ssoe/HuntMe/releases/latest/download/latest.zip",
+    "DownloadLinkTesting": "https://github.com/ssoe/HuntMe/releases/latest/download/latest.zip"
+  }
+]

@@ -1,0 +1,23 @@
+# Build outputs
+bin/
+obj/
+*.zip
+*.nupkg
+
+# Local secrets (never commit server URL or API tokens)
+HuntMe/BuildSecrets.props
+**/BuildSecrets.props
+
+# IDE & Editor files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.sln.docstates
+*.DotSettings.user
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store

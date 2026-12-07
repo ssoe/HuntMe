@@ -1,0 +1,43 @@
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <Import Project="BuildSecrets.props" Condition="Exists('BuildSecrets.props')" />
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows7.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+
+    <AssemblyName>HuntMe</AssemblyName>
+    <Version>0.1.0.0</Version>
+    <Authors>ssoe</Authors>
+    <RepositoryUrl>https://github.com/ssoe/HuntMe</RepositoryUrl>
+    <Description>S-Rank hunt respawn tracker, spawn condition guide, and S-rank mapping companion.</Description>
+
+    <!-- Build-time endpoint & read token (override via gitignored BuildSecrets.props or -p:HuntMeServerUrl=... -p:HuntMeReadToken=...) -->
+    <HuntMeServerUrl Condition="'$(HuntMeServerUrl)' == ''"></HuntMeServerUrl>
+    <HuntMeReadToken Condition="'$(HuntMeReadToken)' == ''"></HuntMeReadToken>
+  </PropertyGroup>
+
+  <Target Name="GenerateBuildConfig" BeforeTargets="BeforeCompile;CoreCompile">
+    <PropertyGroup>
+      <_BuildConfigPath>$(IntermediateOutputPath)BuildConfig.g.cs</_BuildConfigPath>
+      <_EscapedUrl>$(HuntMeServerUrl.Replace('\', '\\').Replace('"', '\"'))</_EscapedUrl>
+      <_EscapedToken>$(HuntMeReadToken.Replace('\', '\\').Replace('"', '\"'))</_EscapedToken>
+    </PropertyGroup>
+    <ItemGroup>
+      <_BuildConfigLines Include="// Auto-generated at build time. Do not edit." />
+      <_BuildConfigLines Include="namespace HuntMe%3B" />
+      <_BuildConfigLines Include="internal static class BuildConfig" />
+      <_BuildConfigLines Include="{" />
+      <_BuildConfigLines Include="    public const string ServerUrl = &quot;$(_EscapedUrl)&quot;%3B" />
+      <_BuildConfigLines Include="    public const string ReadApiToken = &quot;$(_EscapedToken)&quot;%3B" />
+      <_BuildConfigLines Include="}" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_BuildConfigPath)" Lines="@(_BuildConfigLines)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(_BuildConfigPath)" />
+    </ItemGroup>
+  </Target>
+</Project>

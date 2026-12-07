@@ -1,0 +1,15 @@
+{
+  "Author": "ssoe",
+  "Name": "HuntMe",
+  "InternalName": "HuntMe",
+  "Punchline": "S-Rank tracker, spawn guide, and S-rank mapping.",
+  "Description": "Displays live S-rank respawn cycles, spawn conditions, weather forecasts, and S-rank zone mapping.",
+  "ApplicableVersion": "any",
+  "RepoUrl": "https://github.com/ssoe/HuntMe",
+  "Tags": [
+    "hunt",
+    "s-rank",
+    "mapping",
+    "utility"
+  ]
+}

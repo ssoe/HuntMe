@@ -1,0 +1,141 @@
+name: Release Plugin
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 0.1.0 or 0.1.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Resolve Version
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $raw = "${{ github.event.inputs.version }}".Trim().TrimStart('v', 'V')
+          } else {
+            $raw = "${{ github.ref_name }}".Trim().TrimStart('v', 'V')
+          }
+
+          if ($raw -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') {
+            throw "Invalid version '$raw'. Expected format like 0.1.0 or 0.1.0.0."
+          }
+
+          $parts = $raw.Split('.')
+          $assemblyVersion = if ($parts.Length -eq 3) { "$raw.0" } else { $raw }
+          $releaseTag = "v$raw"
+
+          "release_tag=$releaseTag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "assembly_version=$assemblyVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Release tag: $releaseTag | AssemblyVersion: $assemblyVersion"
+
+      - name: Validate Secrets
+        shell: pwsh
+        env:
+          HUNTME_SERVER_URL: ${{ secrets.HUNTME_SERVER_URL }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:HUNTME_SERVER_URL)) {
+            throw "Missing required GitHub Actions secret 'HUNTME_SERVER_URL'. Add it under Settings -> Secrets and variables -> Actions."
+          }
+
+      - name: Build and Package Plugin
+        shell: pwsh
+        env:
+          ASSEMBLY_VERSION: ${{ steps.ver.outputs.assembly_version }}
+          HUNTME_SERVER_URL: ${{ secrets.HUNTME_SERVER_URL }}
+          HUNTME_READ_TOKEN: ${{ secrets.HUNTME_READ_TOKEN }}
+        run: |
+          dotnet build HuntMe/HuntMe.csproj -c Release `
+            -p:Version="$env:ASSEMBLY_VERSION" `
+            -p:AssemblyVersion="$env:ASSEMBLY_VERSION" `
+            -p:FileVersion="$env:ASSEMBLY_VERSION" `
+            -p:HuntMeServerUrl="$env:HUNTME_SERVER_URL" `
+            -p:HuntMeReadToken="$env:HUNTME_READ_TOKEN"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $zipPath = "HuntMe/bin/Release/HuntMe/latest.zip"
+          $manifestPath = "HuntMe/bin/Release/HuntMe/HuntMe.json"
+          if (-not (Test-Path $zipPath)) { throw "Expected package not found at $zipPath" }
+          if (-not (Test-Path $manifestPath)) { throw "Expected manifest not found at $manifestPath" }
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.ver.outputs.release_tag }}
+        run: |
+          $zipPath = "HuntMe/bin/Release/HuntMe/latest.zip"
+          gh release view "$env:RELEASE_TAG" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "$env:RELEASE_TAG" "$zipPath" --clobber
+          } else {
+            $ghArgs = @("release", "create", $env:RELEASE_TAG, $zipPath, "--title", "HuntMe $env:RELEASE_TAG", "--generate-notes")
+            if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+              $ghArgs += @("--target", $env:GITHUB_SHA)
+            }
+            & gh @ghArgs
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Update repo.json on main
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ steps.ver.outputs.release_tag }}
+          ASSEMBLY_VERSION: ${{ steps.ver.outputs.assembly_version }}
+        run: |
+          $manifestPath = "HuntMe/bin/Release/HuntMe/HuntMe.json"
+          $src = Get-Content -Raw $manifestPath | ConvertFrom-Json
+
+          $zipUrl = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE_TAG/latest.zip"
+          $nowUnix = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+
+          $entry = [ordered]@{}
+          foreach ($prop in $src.PSObject.Properties) {
+            $entry[$prop.Name] = $prop.Value
+          }
+          $entry["AssemblyVersion"] = $env:ASSEMBLY_VERSION
+          $entry["RepoUrl"] = "https://github.com/$env:GITHUB_REPOSITORY"
+          $entry["LastUpdate"] = $nowUnix
+          $entry["DownloadLinkInstall"] = $zipUrl
+          $entry["DownloadLinkUpdate"] = $zipUrl
+          $entry["DownloadLinkTesting"] = $zipUrl
+
+          $repoJson = ConvertTo-Json -InputObject @($entry) -Depth 10
+
+          git fetch origin main
+          git checkout -B main origin/main
+
+          Set-Content -Path "repo.json" -Value $repoJson -Encoding utf8NoBOM
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add repo.json
+          git diff --cached --quiet
+          if ($LASTEXITCODE -ne 0) {
+            git commit -m "chore: update repo.json for $env:RELEASE_TAG [skip ci]"
+            git push origin main
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            Write-Host "repo.json unchanged."
+          }
