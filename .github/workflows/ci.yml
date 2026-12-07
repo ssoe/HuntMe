@@ -23,5 +23,18 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Setup Dalamud
+        shell: pwsh
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          $dalamudDir = Join-Path $env:RUNNER_TEMP "dalamud"
+          $zipPath = Join-Path $env:RUNNER_TEMP "dalamud.zip"
+          New-Item -ItemType Directory -Force -Path $dalamudDir | Out-Null
+          Invoke-WebRequest -Uri "https://goatcorp.github.io/dalamud-distrib/latest.zip" -OutFile $zipPath
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::ExtractToDirectory($zipPath, $dalamudDir, $true)
+          Remove-Item $zipPath -Force
+          "DALAMUD_HOME=$dalamudDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Build HuntMe (Release)
         run: dotnet build HuntMe.sln -c Release
