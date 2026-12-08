@@ -39,8 +39,8 @@ https://raw.githubusercontent.com/ssoe/HuntMe/main/repo.json
 | Command | Description |
 | --- | --- |
 | `/huntme` or `/hm` | Toggle the main HuntMe window |
-| `/hm map` | Open the S-Rank Map window |
-| `/hm config` | Open Data Center selection settings |
+| `/hmap` | Toggle the S-Rank Map window |
+| `/hmc` or `/hmconfig` | Toggle Data Center selection settings |
 
 ## Architecture & Server → Client Communication
 
@@ -49,7 +49,7 @@ HuntMe is **strictly read-only** from the game client's perspective. The plugin 
 ### What the Client Sends
 
 The plugin only performs HTTP `GET` requests containing:
-- The Data Center ID(s) you chose to track (`?dcIds=...`, auto-detected from your current world or selected in `/hm config`).
+- The Data Center ID(s) you chose to track (`?dcIds=...`, auto-detected from your current world or selected in `/hmc` / `/hmconfig`).
 - Standard caching/resume headers (`If-None-Match` ETag and `Last-Event-ID`).
 - A read-only bearer token embedded at release build time.
 

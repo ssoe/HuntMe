@@ -11,6 +11,9 @@ public sealed class Plugin : IDalamudPlugin
 {
     private const string PrimaryCommand = "/huntme";
     private const string ShortCommand = "/hm";
+    private const string MapCommand = "/hmap";
+    private const string ConfigShortCommand = "/hmc";
+    private const string ConfigCommand = "/hmconfig";
 
     private readonly IDalamudPluginInterface pluginInterface;
     private readonly ICommandManager commandManager;
@@ -72,12 +75,24 @@ public sealed class Plugin : IDalamudPlugin
         windowSystem.AddWindow(mapWindow);
         windowSystem.AddWindow(configWindow);
 
-        var cmdInfo = new CommandInfo(OnCommand)
+        var mainCmdInfo = new CommandInfo(OnMainCommand)
         {
-            HelpMessage = "Toggle HuntMe window. Subcommands: '/hm map' (pop-out S-Rank map), '/hm config' (settings).",
+            HelpMessage = "Toggle HuntMe main window.",
         };
-        commandManager.AddHandler(PrimaryCommand, cmdInfo);
-        commandManager.AddHandler(ShortCommand, cmdInfo);
+        var mapCmdInfo = new CommandInfo(OnMapCommand)
+        {
+            HelpMessage = "Toggle HuntMe S-Rank map window.",
+        };
+        var configCmdInfo = new CommandInfo(OnConfigCommand)
+        {
+            HelpMessage = "Toggle HuntMe settings window.",
+        };
+
+        commandManager.AddHandler(PrimaryCommand, mainCmdInfo);
+        commandManager.AddHandler(ShortCommand, mainCmdInfo);
+        commandManager.AddHandler(MapCommand, mapCmdInfo);
+        commandManager.AddHandler(ConfigShortCommand, configCmdInfo);
+        commandManager.AddHandler(ConfigCommand, configCmdInfo);
 
         clientState.Login += OnPlayerContextChanged;
         clientState.TerritoryChanged += OnTerritoryChanged;
@@ -103,21 +118,9 @@ public sealed class Plugin : IDalamudPlugin
         }
     }
 
-    private void OnCommand(string command, string args)
-    {
-        var arg = args.Trim().ToLowerInvariant();
-        if (arg is "config" or "settings")
-        {
-            configWindow.Toggle();
-            return;
-        }
-        if (arg is "map")
-        {
-            mapWindow.Toggle();
-            return;
-        }
-        mainWindow.Toggle();
-    }
+    private void OnMainCommand(string command, string args) => mainWindow.Toggle();
+    private void OnMapCommand(string command, string args) => mapWindow.Toggle();
+    private void OnConfigCommand(string command, string args) => configWindow.Toggle();
 
     private void DrawUi() => windowSystem.Draw();
     private void ToggleMainUi() => mainWindow.Toggle();
@@ -134,6 +137,9 @@ public sealed class Plugin : IDalamudPlugin
 
         commandManager.RemoveHandler(PrimaryCommand);
         commandManager.RemoveHandler(ShortCommand);
+        commandManager.RemoveHandler(MapCommand);
+        commandManager.RemoveHandler(ConfigShortCommand);
+        commandManager.RemoveHandler(ConfigCommand);
 
         windowSystem.RemoveAllWindows();
         client.Dispose();
