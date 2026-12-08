@@ -1,6 +1,13 @@
 # HuntMe
 
 A Dalamud plugin for **Final Fantasy XIV** (API 15) providing live S-Rank respawn tracking, a spawn condition guide with local Eorzean time/moon/weather forecasting, and an interactive S-Rank zone mapping companion.
+Backend powered by HoneyHunts.
+Join the Honeyhunts community [discord here](https://discord.gg/UyrtANCDyG)
+
+## Screenshots
+
+
+_Screenshots coming soon._
 
 ## Installation
 
@@ -18,7 +25,7 @@ https://raw.githubusercontent.com/ssoe/HuntMe/main/repo.json
 
 - **Respawn Tracker**: Live S-Rank respawn windows across one or more Data Centers with expansion, world, and status (`Capped`, `Open`, `Closed`) filters, plus an instance-aware **Current Zone** toggle.
 - **Window Details**: Click any respawn bar to inspect last kill time, window open/cap timestamps, and regular vs. post-maintenance timers.
-- **Spawn Guide**: S-Rank trigger conditions, tips, and local client-computed Eorzean Time, Moon Phase, and Weather forecasts.
+- **Spawn Guide**: S-Rank trigger conditions, tips, Eorzean Time, Moon Phase, and Weather forecasts.
 - **S-Rank Map**:
   - High-resolution in-game zone maps with zoom, pan, and live player position arrow.
   - Automatic elimination of B-Rank, A-Rank, and previous S-Rank spawn points, highlighting the final remaining spot when mapping is complete.
@@ -33,6 +40,44 @@ https://raw.githubusercontent.com/ssoe/HuntMe/main/repo.json
 | `/hm map` | Open the S-Rank Map window |
 | `/hm config` | Open Data Center selection settings |
 
+## Architecture & Server → Client Communication
+
+HuntMe is **strictly read-only** from the game client's perspective. The plugin never reports gameplay data back to the server — it only receives aggregated hunt state over HTTPS.
+
+### What the Client Sends
+
+The plugin only performs HTTP `GET` requests containing:
+- The Data Center ID(s) you chose to track (`?dcIds=...`, auto-detected from your current world or selected in `/hm config`).
+- Standard caching/resume headers (`If-None-Match` ETag and `Last-Event-ID`).
+- A read-only bearer token embedded at release build time.
+
+**Nothing else is ever uploaded** — no character names, account IDs, player positions, chat logs, manual map marks, or in-game mob sightings.
+
+### What the Server Sends
+
+On startup (or when you change Data Centers), the client syncs in three steps:
+
+1. **Static Reference Bundle** (`GET /api/v1/static/bundle`, ETag-cached)
+   - Data Centers, worlds, zones, S-Rank metadata (regular/post-maintenance timers, spawn conditions, tips), and S-Rank spawn point coordinates.
+2. **Initial State Snapshot** (`GET /api/v1/snapshot?dcIds=...`)
+   - Current S-Rank respawn/alive states, currently eliminated mapping nodes, latest maintenance timestamps, and active multi-instance zone counts for your selected Data Center(s).
+3. **Live Push Stream** (`GET /api/v1/stream?dcIds=...` via Server-Sent Events)
+   - Lightweight real-time events pushed only when something changes on your tracked Data Center(s):
+     - `mob_update` — S-Rank spawns, HP/player updates, and kills.
+     - `mapping_update` — Individual spawn points eliminated by B-Rank, A-Rank, or S-Rank activity.
+     - `cycle_reset` — Resets zone mapping after an S-Rank kill.
+     - `maintenance_update` — Server maintenance reset timestamps.
+     - `zone_instances_update` — Updates active zone instance counts across patches.
+
+If the connection drops, the client automatically reconnects with exponential backoff (`2s`–`60s`) and resumes via `Last-Event-ID`.
+
+### What Stays 100% Local
+
+- Respawn percentage & ETA calculations.
+- Eorzean Time, Moon Phase, and Weather forecasts.
+- Zone map textures (loaded directly from your local game files via Lumina).
+- Manual yellow map markers, map flags.
+
 ## Building Locally
 
 Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download) on Windows.
@@ -41,7 +86,7 @@ Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download) on Windows.
 dotnet build HuntMe.sln -c Release
 ```
 
-To point a local build at your own backend server, copy `HuntMe/BuildSecrets.props.example` to `HuntMe/BuildSecrets.props` (gitignored) and fill in `HuntMeServerUrl` and `HuntMeReadToken`.
+To point a local build at your own backend server, copy `HuntMe/BuildSecrets.props.example` to `HuntMe/BuildSecrets.props` (gitignored) and fill in `HuntMeServerUrl` and `HuntMeReadToken`. Contact if absolutely needed for local build.
 
 ## Contributing & Bug Reports
 
@@ -51,3 +96,4 @@ Bug reports, feature suggestions, and pull requests are welcome! Please use the 
 
 - Built with [Dalamud](https://github.com/goatcorp/Dalamud) and [Dalamud.NET.Sdk](https://github.com/goatcorp/Dalamud.NET.Sdk).
 - S-Rank spawn point dataset derived from [HuntHelper](https://github.com/img02/HuntHelper) (MIT License).
+- S-Rank spawn conditions and tips derived from [Faloop](https://faloop.app)
