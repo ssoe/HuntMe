@@ -628,13 +628,13 @@ public sealed class HuntMeClient : IDisposable
                             if (maint.WorldId != 0)
                             {
                                 worldMaintenanceAt[maint.WorldId] = maint.EndedAtUtc;
-                                RemoveMappingForWorldsLocked(w => w == maint.WorldId);
+                                RemoveMappingBeforeLocked(w => w == maint.WorldId, maint.EndedAtUtc);
                             }
                             else if (maint.DcId != 0)
                             {
                                 var dcWorlds = worlds.Values.Where(w => w.DcId == maint.DcId).Select(w => w.WorldId).ToHashSet();
                                 foreach (var wid in dcWorlds) worldMaintenanceAt[wid] = maint.EndedAtUtc;
-                                RemoveMappingForWorldsLocked(w => dcWorlds.Contains(w));
+                                RemoveMappingBeforeLocked(w => dcWorlds.Contains(w), maint.EndedAtUtc);
                             }
                             else if (!string.IsNullOrEmpty(maint.Region))
                             {
@@ -643,12 +643,12 @@ public sealed class HuntMeClient : IDisposable
                                     .Select(w => w.WorldId)
                                     .ToHashSet();
                                 foreach (var wid in regWorlds) worldMaintenanceAt[wid] = maint.EndedAtUtc;
-                                RemoveMappingForWorldsLocked(w => regWorlds.Contains(w));
+                                RemoveMappingBeforeLocked(w => regWorlds.Contains(w), maint.EndedAtUtc);
                             }
                             else
                             {
                                 lastMaintenanceAt = maint.EndedAtUtc;
-                                mappingStates.Clear();
+                                RemoveMappingBeforeLocked(_ => true, maint.EndedAtUtc);
                             }
                         }
                     }
@@ -661,9 +661,12 @@ public sealed class HuntMeClient : IDisposable
         }
     }
 
-    private void RemoveMappingForWorldsLocked(Func<ushort, bool> predicate)
+    private void RemoveMappingBeforeLocked(Func<ushort, bool> predicate, DateTimeOffset cutoffUtc)
     {
-        var toRemove = mappingStates.Keys.Where(k => predicate(k.WorldId)).ToList();
+        var toRemove = mappingStates
+            .Where(kv => predicate(kv.Key.WorldId) && kv.Value.EliminatedAt < cutoffUtc)
+            .Select(kv => kv.Key)
+            .ToList();
         foreach (var k in toRemove)
         {
             mappingStates.Remove(k);
