@@ -1,7 +1,9 @@
 # HuntMe
 
 A Dalamud plugin for **Final Fantasy XIV** (API 15) providing live S-Rank respawn tracking, a spawn condition guide with local Eorzean time/moon/weather forecasting, and an interactive S-Rank zone mapping companion.
+
 Backend powered by HoneyHunts.
+
 Join the Honeyhunts community [discord here](https://discord.gg/UyrtANCDyG)
 
 ## Screenshots
