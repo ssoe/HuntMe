@@ -2,17 +2,24 @@ name: Release Plugin
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - main
+    paths:
+      - 'HuntMe/**'
+      - 'HuntMe.sln'
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (e.g. 0.1.0 or 0.1.1)'
-        required: true
+        description: 'Optional custom version (e.g. 0.2.0). Leave empty to auto-bump patch.'
+        required: false
         type: string
 
 permissions:
   contents: write
+
+concurrency:
+  group: release-plugin
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -45,14 +52,34 @@ jobs:
         id: ver
         shell: pwsh
         run: |
+          $manual = ""
           if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-            $raw = "${{ github.event.inputs.version }}".Trim().TrimStart('v', 'V')
-          } else {
-            $raw = "${{ github.ref_name }}".Trim().TrimStart('v', 'V')
+            $manual = "${{ github.event.inputs.version }}".Trim().TrimStart('v', 'V')
           }
 
-          if ($raw -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') {
-            throw "Invalid version '$raw'. Expected format like 0.1.0 or 0.1.0.0."
+          if (-not [string]::IsNullOrWhiteSpace($manual)) {
+            if ($manual -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') {
+              throw "Invalid version '$manual'. Expected format like 0.2.0 or 0.2.0.0."
+            }
+            $raw = $manual
+          } else {
+            git fetch --tags --force
+            $latest = git tag -l "v*" | ForEach-Object {
+              if ($_ -match '^v(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?$') {
+                [PSCustomObject]@{
+                  Major = [int]$Matches[1]
+                  Minor = [int]$Matches[2]
+                  Patch = [int]$Matches[3]
+                  Rev   = if ($Matches[4]) { [int]$Matches[4] } else { 0 }
+                }
+              }
+            } | Sort-Object Major, Minor, Patch, Rev -Descending | Select-Object -First 1
+
+            if ($null -eq $latest) {
+              $raw = "0.1.0"
+            } else {
+              $raw = "$($latest.Major).$($latest.Minor).$($latest.Patch + 1)"
+            }
           }
 
           $parts = $raw.Split('.')
@@ -103,11 +130,10 @@ jobs:
           if ($LASTEXITCODE -eq 0) {
             gh release upload "$env:RELEASE_TAG" "$zipPath" --clobber
           } else {
-            $ghArgs = @("release", "create", $env:RELEASE_TAG, $zipPath, "--title", "HuntMe $env:RELEASE_TAG", "--generate-notes")
-            if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-              $ghArgs += @("--target", $env:GITHUB_SHA)
-            }
-            & gh @ghArgs
+            gh release create "$env:RELEASE_TAG" "$zipPath" `
+              --title "HuntMe $env:RELEASE_TAG" `
+              --target "$env:GITHUB_SHA" `
+              --generate-notes
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
