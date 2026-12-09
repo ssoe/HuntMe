@@ -133,20 +133,25 @@ public sealed class MapRenderer
         selectedTerritoryId = selectedZone.TerritoryId;
 
         var selectedZoneSRank = client.GetSRankForZone(selectedZone.TerritoryId);
+        var expTag = RespawnCalculator.ExpansionShortName(selectedZone.Expansion);
         var zonePreview = selectedZoneSRank != null
-            ? $"[{RespawnCalculator.ExpansionShortName(selectedZone.Expansion)}] {selectedZone.Name} [{selectedZoneSRank.Name}]"
-            : $"[{RespawnCalculator.ExpansionShortName(selectedZone.Expansion)}] {selectedZone.Name}";
+            ? $"[{expTag}] {selectedZoneSRank.Name} [{selectedZone.Name}]"
+            : $"[{expTag}] {selectedZone.Name}";
 
         ImGui.SameLine(0, 10);
         ImGui.AlignTextToFramePadding();
-        ImGui.TextUnformatted("Zone:");
+        ImGui.TextUnformatted("S-Rank:");
         ImGui.SameLine();
         ImGui.SetNextItemWidth(275);
         if (ImGui.BeginCombo($"##MapZone_{idSuffix}", zonePreview, ImGuiComboFlags.HeightLarge))
         {
-            foreach (var z in zones)
+            var sortedEntries = zones
+                .Select(z => (Zone: z, SRank: client.GetSRankForZone(z.TerritoryId)))
+                .OrderByDescending(e => e.Zone.Expansion)
+                .ThenBy(e => e.SRank?.Name ?? e.Zone.Name, StringComparer.Ordinal);
+
+            foreach (var (z, zSRank) in sortedEntries)
             {
-                var zSRank = client.GetSRankForZone(z.TerritoryId);
                 bool isSel = z.TerritoryId == selectedZone.TerritoryId;
                 if (ImGui.Selectable($"##z_{z.TerritoryId}", isSel))
                 {
@@ -155,11 +160,16 @@ public sealed class MapRenderer
                     ResetView();
                 }
                 ImGui.SameLine();
-                ImGui.TextUnformatted($"[{RespawnCalculator.ExpansionShortName(z.Expansion)}] {z.Name}");
+                var zExp = RespawnCalculator.ExpansionShortName(z.Expansion);
                 if (zSRank != null)
                 {
+                    ImGui.TextUnformatted($"[{zExp}] {zSRank.Name}");
                     ImGui.SameLine();
-                    ImGui.TextDisabled($"[{zSRank.Name}]");
+                    ImGui.TextDisabled($"[{z.Name}]");
+                }
+                else
+                {
+                    ImGui.TextUnformatted($"[{zExp}] {z.Name}");
                 }
             }
             ImGui.EndCombo();
@@ -450,6 +460,17 @@ public sealed class MapRenderer
             }
         }
 
+        // Draw mob render radius around the local player
+        var localPlayer = clientState.TerritoryType == selectedZone.TerritoryId ? objectTable.LocalPlayer : null;
+        if (localPlayer != null)
+        {
+            const double mobRenderRadiusYalms = 100.0;
+            var pPos = WorldToScreen(localPlayer.Position.X, localPlayer.Position.Z);
+            var pEdge = WorldToScreen(localPlayer.Position.X + mobRenderRadiusYalms, localPlayer.Position.Z);
+            float renderRadiusPx = MathF.Abs(pEdge.X - pPos.X);
+            DrawDottedCircle(drawList, pPos, renderRadiusPx, 0xCCFFEE55, 0x68000000);
+        }
+
         // Points ~20% bigger than before for clear readability
         float baseRadius = Math.Clamp(6.2f * MathF.Sqrt(zoom), 5.6f, 11.5f);
         float hoverThreshold = Math.Max(14f, baseRadius + 5.5f);
@@ -520,10 +541,10 @@ public sealed class MapRenderer
         }
 
         // Draw local player arrow if physically in the displayed zone
-        if (clientState.TerritoryType == selectedZone.TerritoryId && objectTable.LocalPlayer is { } lp)
+        if (localPlayer != null)
         {
-            var pPos = WorldToScreen(lp.Position.X, lp.Position.Z);
-            DrawPlayerArrow(drawList, pPos, lp.Rotation, Math.Clamp(9.0f * MathF.Sqrt(zoom), 8f, 13.5f));
+            var pPos = WorldToScreen(localPlayer.Position.X, localPlayer.Position.Z);
+            DrawPlayerArrow(drawList, pPos, localPlayer.Rotation, Math.Clamp(9.0f * MathF.Sqrt(zoom), 8f, 13.5f));
         }
 
         drawList.AddRect(canvasTopLeft, canvasBottomRight, 0xAAFFFFFF, 0f, ImDrawFlags.None, 1.0f);
@@ -857,6 +878,26 @@ public sealed class MapRenderer
         // 5. Unchecked Open Candidate -> Crisp White circle with dark outline
         dl.AddCircleFilled(pos, r, 0xFFF2F2F5, 18);
         dl.AddCircle(pos, r, 0xFF000000, 18, 1.8f);
+    }
+
+    private static void DrawDottedCircle(ImDrawListPtr dl, Vector2 center, float radius, uint dotColor, uint shadowColor)
+    {
+        if (radius < 8f) return;
+
+        float circumference = 2f * MathF.PI * radius;
+        int dotCount = Math.Clamp((int)MathF.Round(circumference / 7.5f), 16, 128);
+        float step = (2f * MathF.PI) / dotCount;
+
+        for (int i = 0; i < dotCount; i++)
+        {
+            float angle = i * step;
+            var pt = new Vector2(
+                center.X + MathF.Cos(angle) * radius,
+                center.Y + MathF.Sin(angle) * radius);
+
+            dl.AddCircleFilled(pt, 2.05f, shadowColor, 8);
+            dl.AddCircleFilled(pt, 1.35f, dotColor, 8);
+        }
     }
 
     private static void DrawPlayerArrow(ImDrawListPtr dl, Vector2 pos, float rotation, float size)

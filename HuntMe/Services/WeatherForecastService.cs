@@ -23,23 +23,67 @@ public sealed record EorzeanClockInfo(
     TimeSpan TimeUntilNextFullMoon
 );
 
+public sealed record SpawnConditionWindow(
+    bool IsActive,
+    DateTimeOffset ActiveStartUtc,
+    DateTimeOffset ActiveEndUtc,
+    string ConditionLabel
+);
+
 /// <summary>
-/// Purely local, deterministic FFXIV Eorzean Time, Moon Phase, and Weather Forecast engine
-/// backed by Lumina's TerritoryType, WeatherRate, and Weather sheets.
+/// Purely local, deterministic FFXIV Eorzean Time, Moon Phase, Weather Forecast,
+/// and S-Rank weather/moon spawn condition engine backed by Lumina sheets.
 /// </summary>
 public sealed class WeatherForecastService
 {
+    public const uint MobLaideronnette = 2953;
+    public const uint MobMindflayer = 2955;
+    public const uint MobZonaSeeker = 2957;
+    public const uint MobCroakadile = 2963;
+    public const uint MobTheGarlok = 2964;
+    public const uint MobOkina = 5984;
+    public const uint MobGamma = 5985;
+    public const uint MobKirlirger = 13360;
+
+    private const uint WeatherClearSkies = 1;
+    private const uint WeatherFairSkies = 2;
+    private const uint WeatherFog = 4;
+    private const uint WeatherRain = 7;
+    private const uint WeatherShowers = 8;
+
     private const double EorzeaSecondsPerRealSecond = 1440.0 / 70.0; // 20.57142857...
     private const long RealSecondsPerEorzeanHour = 175;
     private const long RealSecondsPerEorzeanDay = 4200;
     private const long RealSecondsPerWeatherWindow = 1400; // 8 Eorzean hours = 23m 20s
 
     private readonly IDataManager dataManager;
+    private readonly Dictionary<uint, (long ComputedAtUnix, SpawnConditionWindow? Window)> conditionCache = new();
 
     public WeatherForecastService(IDataManager dataManager)
     {
         this.dataManager = dataManager;
     }
+
+    public static bool HasTrackedCondition(uint mobId) => mobId is
+        MobLaideronnette or MobTheGarlok or MobMindflayer or MobCroakadile or MobKirlirger;
+
+    public static bool NeedsWeatherTable(uint mobId) => mobId is
+        MobLaideronnette or MobTheGarlok or MobKirlirger or MobZonaSeeker;
+
+    public static bool NeedsMoonInfo(uint mobId) => mobId is
+        MobMindflayer or MobCroakadile or MobKirlirger or MobOkina;
+
+    public static bool NeedsEorzeanTimeInfo(uint mobId) => mobId is
+        MobMindflayer or MobCroakadile or MobKirlirger or MobOkina or MobGamma;
+
+    public static bool IsWeatherMatchingMob(uint mobId, uint weatherId) => mobId switch
+    {
+        MobLaideronnette => weatherId == WeatherRain,
+        MobTheGarlok => weatherId != WeatherRain && weatherId != WeatherShowers,
+        MobKirlirger => weatherId == WeatherFog,
+        MobZonaSeeker => weatherId is WeatherClearSkies or WeatherFairSkies,
+        _ => false,
+    };
 
     public EorzeanClockInfo GetEorzeanClock(DateTimeOffset utcNow)
     {
@@ -76,20 +120,67 @@ public sealed class WeatherForecastService
         return new EorzeanClockInfo(etHour, etMin, moonDay, moonName, isNewMoon, isFullMoon, toNewMoon, toFullMoon);
     }
 
+    /// <summary>
+    /// Computes the active or next upcoming spawn condition window for weather/moon-gated S-Ranks
+    /// (Laideronnette, The Garlok, Mindflayer, Croakadile, Kirlirger the Abhorrent).
+    /// Results are cached briefly to keep per-frame UI rendering allocation-free.
+    /// </summary>
+    public SpawnConditionWindow? GetSpawnConditionWindow(uint mobId, uint territoryId, DateTimeOffset utcNow)
+    {
+        if (!HasTrackedCondition(mobId)) return null;
+
+        long nowUnix = utcNow.ToUnixTimeSeconds();
+        if (conditionCache.TryGetValue(mobId, out var cached))
+        {
+            bool stillFresh = (nowUnix - cached.ComputedAtUnix) < 15;
+            if (stillFresh && cached.Window != null)
+            {
+                bool crossedStart = !cached.Window.IsActive && nowUnix >= cached.Window.ActiveStartUtc.ToUnixTimeSeconds();
+                bool crossedEnd = nowUnix >= cached.Window.ActiveEndUtc.ToUnixTimeSeconds();
+                if (!crossedStart && !crossedEnd)
+                {
+                    return cached.Window;
+                }
+            }
+            else if (stillFresh && cached.Window == null)
+            {
+                return null;
+            }
+        }
+
+        SpawnConditionWindow? result = mobId switch
+        {
+            MobLaideronnette => ComputeWeatherStreakCondition(
+                territoryId, nowUnix,
+                isMatching: wid => wid == WeatherRain,
+                requiredDurationSec: 30 * 60,
+                maxLookbackWindows: 20,
+                label: "30m continuous Rain"),
+
+            MobTheGarlok => ComputeWeatherStreakCondition(
+                territoryId, nowUnix,
+                isMatching: wid => wid != WeatherRain && wid != WeatherShowers,
+                requiredDurationSec: 200 * 60,
+                maxLookbackWindows: 30,
+                label: "200m dry (no Rain/Showers)"),
+
+            MobMindflayer => ComputeMindflayerCondition(nowUnix),
+            MobCroakadile => ComputeCroakadileCondition(nowUnix),
+            MobKirlirger => ComputeKirlirgerCondition(territoryId, nowUnix),
+            _ => null,
+        };
+
+        conditionCache[mobId] = (nowUnix, result);
+        return result;
+    }
+
     public IReadOnlyList<WeatherWindow> GetZoneForecast(uint territoryId, DateTimeOffset utcNow, int windowCount = 6)
     {
-        var terrSheet = dataManager.GetExcelSheet<TerritoryType>();
-        var rateSheet = dataManager.GetExcelSheet<WeatherRate>();
+        if (!TryGetWeatherRate(territoryId, out var weatherRate))
+            return Array.Empty<WeatherWindow>();
+
         var weatherSheet = dataManager.GetExcelSheet<Weather>();
-
-        if (terrSheet == null || rateSheet == null || weatherSheet == null)
-            return Array.Empty<WeatherWindow>();
-
-        if (!terrSheet.TryGetRow(territoryId, out var terr))
-            return Array.Empty<WeatherWindow>();
-
-        var rateRowId = terr.WeatherRate.RowId;
-        if (rateRowId == 0 || !rateSheet.TryGetRow(rateRowId, out var weatherRate))
+        if (weatherSheet == null)
             return Array.Empty<WeatherWindow>();
 
         long unixSec = utcNow.ToUnixTimeSeconds();
@@ -118,6 +209,188 @@ public sealed class WeatherForecastService
             ));
         }
         return list;
+    }
+
+    private SpawnConditionWindow? ComputeWeatherStreakCondition(
+        uint territoryId,
+        long nowUnix,
+        Func<uint, bool> isMatching,
+        long requiredDurationSec,
+        int maxLookbackWindows,
+        string label)
+    {
+        if (!TryGetWeatherRate(territoryId, out var weatherRate))
+            return null;
+
+        long curWinStart = (nowUnix / RealSecondsPerWeatherWindow) * RealSecondsPerWeatherWindow;
+
+        // Walk backward to locate the beginning of any currently active streak
+        long scanStart = curWinStart;
+        for (int back = 0; back < maxLookbackWindows; back++)
+        {
+            long prevWin = scanStart - RealSecondsPerWeatherWindow;
+            uint prevWid = ResolveWeatherId(weatherRate, CalculateWeatherTarget(prevWin));
+            if (!isMatching(prevWid)) break;
+            scanStart = prevWin;
+        }
+
+        const int maxForwardWindows = 900; // ~14.5 real-time days
+        long? streakStart = null;
+        long win = scanStart;
+
+        for (int i = 0; i < maxForwardWindows; i++, win += RealSecondsPerWeatherWindow)
+        {
+            uint wid = ResolveWeatherId(weatherRate, CalculateWeatherTarget(win));
+            if (isMatching(wid))
+            {
+                streakStart ??= win;
+            }
+            else if (streakStart.HasValue)
+            {
+                long activeStart = streakStart.Value + requiredDurationSec;
+                long activeEnd = win;
+                if (activeStart < activeEnd && activeEnd > nowUnix)
+                {
+                    return new SpawnConditionWindow(
+                        IsActive: nowUnix >= activeStart,
+                        ActiveStartUtc: DateTimeOffset.FromUnixTimeSeconds(activeStart),
+                        ActiveEndUtc: DateTimeOffset.FromUnixTimeSeconds(activeEnd),
+                        ConditionLabel: label);
+                }
+                streakStart = null;
+            }
+        }
+
+        if (streakStart.HasValue)
+        {
+            long activeStart = streakStart.Value + requiredDurationSec;
+            if (activeStart < win && win > nowUnix)
+            {
+                return new SpawnConditionWindow(
+                    IsActive: nowUnix >= activeStart,
+                    ActiveStartUtc: DateTimeOffset.FromUnixTimeSeconds(activeStart),
+                    ActiveEndUtc: DateTimeOffset.FromUnixTimeSeconds(win),
+                    ConditionLabel: label);
+            }
+        }
+
+        return null;
+    }
+
+    private static SpawnConditionWindow ComputeMindflayerCondition(long nowUnix)
+    {
+        // New Moon (Moon Days 1..4): Day 1 00:00–03:00 ET, then 17:00–03:00 ET across nights of the 4-day New Moon
+        long curDay = nowUnix / RealSecondsPerEorzeanDay;
+        long cycleBase = (curDay / 32) * 32;
+
+        for (int c = 0; c <= 1; c++)
+        {
+            long baseDay = cycleBase + (c * 32);
+            ReadOnlySpan<(long Start, long End)> windows =
+            [
+                (baseDay * RealSecondsPerEorzeanDay, baseDay * RealSecondsPerEorzeanDay + 3 * RealSecondsPerEorzeanHour),
+                (baseDay * RealSecondsPerEorzeanDay + 17 * RealSecondsPerEorzeanHour, (baseDay + 1) * RealSecondsPerEorzeanDay + 3 * RealSecondsPerEorzeanHour),
+                ((baseDay + 1) * RealSecondsPerEorzeanDay + 17 * RealSecondsPerEorzeanHour, (baseDay + 2) * RealSecondsPerEorzeanDay + 3 * RealSecondsPerEorzeanHour),
+                ((baseDay + 2) * RealSecondsPerEorzeanDay + 17 * RealSecondsPerEorzeanHour, (baseDay + 3) * RealSecondsPerEorzeanDay + 3 * RealSecondsPerEorzeanHour),
+                ((baseDay + 3) * RealSecondsPerEorzeanDay + 17 * RealSecondsPerEorzeanHour, (baseDay + 4) * RealSecondsPerEorzeanDay),
+            ];
+
+            foreach (var (s, e) in windows)
+            {
+                if (e > nowUnix)
+                {
+                    return new SpawnConditionWindow(
+                        IsActive: nowUnix >= s,
+                        ActiveStartUtc: DateTimeOffset.FromUnixTimeSeconds(s),
+                        ActiveEndUtc: DateTimeOffset.FromUnixTimeSeconds(e),
+                        ConditionLabel: "New Moon Night (ET 17:00–03:00)");
+                }
+            }
+        }
+
+        long fallback = (cycleBase + 32) * RealSecondsPerEorzeanDay;
+        return new SpawnConditionWindow(
+            false,
+            DateTimeOffset.FromUnixTimeSeconds(fallback),
+            DateTimeOffset.FromUnixTimeSeconds(fallback + 3 * RealSecondsPerEorzeanHour),
+            "New Moon Night (ET 17:00–03:00)");
+    }
+
+    private static SpawnConditionWindow ComputeCroakadileCondition(long nowUnix)
+    {
+        // Full Moon (Moon Days 17..20): 17:00–03:00 ET on all four nights
+        long curDay = nowUnix / RealSecondsPerEorzeanDay;
+        long cycleBase = (curDay / 32) * 32;
+
+        for (int c = 0; c <= 1; c++)
+        {
+            long fmDay = cycleBase + (c * 32) + 16; // Day 17 (0-indexed 16)
+            for (int n = 0; n < 4; n++)
+            {
+                long s = (fmDay + n) * RealSecondsPerEorzeanDay + 17 * RealSecondsPerEorzeanHour;
+                long e = (fmDay + n + 1) * RealSecondsPerEorzeanDay + 3 * RealSecondsPerEorzeanHour;
+                if (e > nowUnix)
+                {
+                    return new SpawnConditionWindow(
+                        IsActive: nowUnix >= s,
+                        ActiveStartUtc: DateTimeOffset.FromUnixTimeSeconds(s),
+                        ActiveEndUtc: DateTimeOffset.FromUnixTimeSeconds(e),
+                        ConditionLabel: "Full Moon Night (ET 17:00–03:00)");
+                }
+            }
+        }
+
+        long fallback = (cycleBase + 32 + 16) * RealSecondsPerEorzeanDay + 17 * RealSecondsPerEorzeanHour;
+        return new SpawnConditionWindow(
+            false,
+            DateTimeOffset.FromUnixTimeSeconds(fallback),
+            DateTimeOffset.FromUnixTimeSeconds(fallback + 10 * RealSecondsPerEorzeanHour),
+            "Full Moon Night (ET 17:00–03:00)");
+    }
+
+    private SpawnConditionWindow? ComputeKirlirgerCondition(uint territoryId, long nowUnix)
+    {
+        // New Moon (Moon Days 1..4) + Fog during 00:00–06:00 ET
+        if (!TryGetWeatherRate(territoryId, out var weatherRate))
+            return null;
+
+        long curDay = nowUnix / RealSecondsPerEorzeanDay;
+        const int maxSearchDays = 500; // ~24 real-time days
+
+        for (int offset = 0; offset < maxSearchDays; offset++)
+        {
+            long day = curDay + offset;
+            long dayInMoon = day % 32;
+            if (dayInMoon > 3) continue; // Only Moon Days 1..4 (New Moon)
+
+            long s = day * RealSecondsPerEorzeanDay; // 00:00 ET
+            long e = s + 6 * RealSecondsPerEorzeanHour; // 06:00 ET
+            if (e <= nowUnix) continue;
+
+            uint wid = ResolveWeatherId(weatherRate, CalculateWeatherTarget(s));
+            if (wid == WeatherFog)
+            {
+                return new SpawnConditionWindow(
+                    IsActive: nowUnix >= s,
+                    ActiveStartUtc: DateTimeOffset.FromUnixTimeSeconds(s),
+                    ActiveEndUtc: DateTimeOffset.FromUnixTimeSeconds(e),
+                    ConditionLabel: "New Moon + Fog (ET 00:00–06:00)");
+            }
+        }
+
+        return null;
+    }
+
+    private bool TryGetWeatherRate(uint territoryId, out WeatherRate weatherRate)
+    {
+        weatherRate = default;
+        var terrSheet = dataManager.GetExcelSheet<TerritoryType>();
+        var rateSheet = dataManager.GetExcelSheet<WeatherRate>();
+        if (terrSheet == null || rateSheet == null) return false;
+        if (!terrSheet.TryGetRow(territoryId, out var terr)) return false;
+
+        var rateRowId = terr.WeatherRate.RowId;
+        return rateRowId != 0 && rateSheet.TryGetRow(rateRowId, out weatherRate);
     }
 
     /// <summary>

@@ -436,23 +436,80 @@ public sealed class MainWindow : Window
             return string.Compare(a.Mob.Name, b.Mob.Name, StringComparison.Ordinal);
         });
 
-        const ImGuiTableFlags flags =
-            ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg | ImGuiTableFlags.Resizable | ImGuiTableFlags.ScrollY;
+        var style = ImGui.GetStyle();
+        float cellPad = style.CellPadding.X * 2f + 12f;
 
-        int colCount = multiDc ? 7 : 6;
-        if (!ImGui.BeginTable("##HuntMeSRankTable", colCount, flags, new Vector2(0, 0))) return;
+        float dcMinW = 0f;
+        if (multiDc)
+        {
+            dcMinW = ImGui.CalcTextSize("DC").X;
+            foreach (var dcId in scopedWorlds.Select(w => w.DcId).Distinct())
+            {
+                dcMinW = Math.Max(dcMinW, ImGui.CalcTextSize(client.GetDataCenterName(dcId)).X);
+            }
+            dcMinW += cellPad;
+        }
+
+        float worldMinW = ImGui.CalcTextSize("World").X;
+        foreach (var w in scopedWorlds)
+        {
+            worldMinW = Math.Max(worldMinW, ImGui.CalcTextSize(w.Name).X);
+        }
+        worldMinW += cellPad;
+
+        float sRankMinW = ImGui.CalcTextSize("S-Rank").X;
+        float condBadgeReserve = ImGui.CalcTextSize("In 13h 59m").X + 22f;
+        foreach (var mob in sRanks)
+        {
+            var sample = $"[{RespawnCalculator.ExpansionShortName(mob.Expansion)}] {mob.Name}";
+            float w = ImGui.CalcTextSize(sample).X + style.ItemSpacing.X;
+            if (WeatherForecastService.HasTrackedCondition(mob.MobId))
+            {
+                w += condBadgeReserve;
+            }
+            sRankMinW = Math.Max(sRankMinW, w);
+        }
+        sRankMinW += cellPad;
+
+        float cycleMinW = Math.Max(
+            ImGui.CalcTextSize("Respawn Cycle (Click)").X,
+            ImGui.CalcTextSize("CAPPED 999% [M]").X + style.FramePadding.X * 2f) + cellPad;
+
+        float etaMinW = Math.Max(
+            ImGui.CalcTextSize("ETA / Status").X,
+            ImGui.CalcTextSize("Opens in 3d 23h (23:59)").X) + cellPad;
+
+        float SmallBtnW(string label) => ImGui.CalcTextSize(label).X + style.FramePadding.X * 2f;
+        float actionsMinW = Math.Max(
+            ImGui.CalcTextSize("Actions").X,
+            SmallBtnW("Guide") + SmallBtnW("Map") + SmallBtnW("Flag") + style.ItemSpacing.X * 2f) + cellPad;
+
+        float totalMinW = dcMinW + worldMinW + sRankMinW + cycleMinW + etaMinW + actionsMinW;
+        float usableW = ImGui.GetContentRegionAvail().X - style.ScrollbarSize;
+        float innerWidth = usableW < totalMinW ? totalMinW : 0f;
+
+        const ImGuiTableFlags flags =
+            ImGuiTableFlags.Borders
+            | ImGuiTableFlags.RowBg
+            | ImGuiTableFlags.Resizable
+            | ImGuiTableFlags.SizingStretchProp
+            | ImGuiTableFlags.ScrollX
+            | ImGuiTableFlags.ScrollY;
+
+        int colCount = multiDc ? 6 : 5;
+        var tableId = multiDc ? "##HuntMeSRankTableV2_Multi" : "##HuntMeSRankTableV2_Single";
+        if (!ImGui.BeginTable(tableId, colCount, flags, new Vector2(0, 0), innerWidth)) return;
 
         ImGui.TableSetupScrollFreeze(0, 1);
         if (multiDc)
         {
-            ImGui.TableSetupColumn("DC", ImGuiTableColumnFlags.WidthFixed, 72);
+            ImGui.TableSetupColumn("DC", ImGuiTableColumnFlags.WidthStretch, dcMinW);
         }
-        ImGui.TableSetupColumn("World", ImGuiTableColumnFlags.WidthFixed, 95);
-        ImGui.TableSetupColumn("S-Rank", ImGuiTableColumnFlags.WidthStretch, 1.15f);
-        ImGui.TableSetupColumn("Zone", ImGuiTableColumnFlags.WidthStretch, 1.10f);
-        ImGui.TableSetupColumn("Respawn Cycle (Click)", ImGuiTableColumnFlags.WidthFixed, 175);
-        ImGui.TableSetupColumn("ETA / Status", ImGuiTableColumnFlags.WidthStretch, 1.0f);
-        ImGui.TableSetupColumn("Actions", ImGuiTableColumnFlags.WidthFixed, 130);
+        ImGui.TableSetupColumn("World", ImGuiTableColumnFlags.WidthStretch, worldMinW);
+        ImGui.TableSetupColumn("S-Rank", ImGuiTableColumnFlags.WidthStretch, sRankMinW);
+        ImGui.TableSetupColumn("Respawn Cycle (Click)", ImGuiTableColumnFlags.WidthStretch, cycleMinW);
+        ImGui.TableSetupColumn("ETA / Status", ImGuiTableColumnFlags.WidthStretch, etaMinW);
+        ImGui.TableSetupColumn("Actions", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, actionsMinW);
         ImGui.TableHeadersRow();
 
         foreach (var (world, mob, inst, st, cycle, zoneName) in rows)
@@ -472,11 +529,12 @@ public sealed class MainWindow : Window
             ImGui.TableNextColumn();
             ImGui.TextDisabled($"[{RespawnCalculator.ExpansionShortName(mob.Expansion)}]");
             ImGui.SameLine();
-            ImGui.TextUnformatted(mob.Name);
-
-            ImGui.TableNextColumn();
-            var zoneText = inst > 0 ? $"{zoneName} (i{inst})" : zoneName;
-            ImGui.TextUnformatted(zoneText);
+            ImGui.TextUnformatted(inst > 0 ? $"{mob.Name} (i{inst})" : mob.Name);
+            var mobCond = weatherService.GetSpawnConditionWindow(mob.MobId, mob.TerritoryId, nowUtc);
+            if (mobCond != null)
+            {
+                DrawConditionBadge(mobCond, nowUtc);
+            }
 
             ImGui.TableNextColumn();
             if (DrawClickableCycleBar(cycle))
@@ -623,6 +681,25 @@ public sealed class MainWindow : Window
             ImGui.BulletText($"{capPrefix} {RespawnCalculator.FormatRelativeDate(cycle.MaxOpenAt.Value, nowUtc)}.");
         }
 
+        var popupCond = weatherService.GetSpawnConditionWindow(mob.MobId, mob.TerritoryId, nowUtc);
+        if (popupCond != null)
+        {
+            ImGui.Bullet();
+            ImGui.SameLine();
+            if (popupCond.IsActive)
+            {
+                var rem = popupCond.ActiveEndUtc - nowUtc;
+                ImGui.TextColored(new Vector4(0.42f, 0.92f, 0.46f, 1f),
+                    $"Condition ACTIVE ({popupCond.ConditionLabel}) — ends in {RespawnCalculator.FormatShortSpan(rem)} ({popupCond.ActiveEndUtc.ToLocalTime():HH:mm}).");
+            }
+            else
+            {
+                var wait = popupCond.ActiveStartUtc - nowUtc;
+                ImGui.TextUnformatted(
+                    $"Condition ({popupCond.ConditionLabel}) in {RespawnCalculator.FormatShortSpan(wait)} ({popupCond.ActiveStartUtc.ToLocalTime():HH:mm} – {popupCond.ActiveEndUtc.ToLocalTime():HH:mm}).");
+            }
+        }
+
         ImGui.Spacing();
         ImGui.Separator();
         ImGui.Spacing();
@@ -730,18 +807,22 @@ public sealed class MainWindow : Window
         ImGui.AlignTextToFramePadding();
         ImGui.TextUnformatted("S-Rank:");
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(270);
-        var mobPreview = $"[{RespawnCalculator.ExpansionShortName(selectedMob.Expansion)}] {selectedMob.Name} — {client.GetZoneName(selectedMob.TerritoryId)}";
-        if (ImGui.BeginCombo("##GuideMobSelect", mobPreview))
+        ImGui.SetNextItemWidth(275);
+        var mobPreview = $"[{RespawnCalculator.ExpansionShortName(selectedMob.Expansion)}] {selectedMob.Name} [{client.GetZoneName(selectedMob.TerritoryId)}]";
+        if (ImGui.BeginCombo("##GuideMobSelect", mobPreview, ImGuiComboFlags.HeightLarge))
         {
             foreach (var m in sRanks)
             {
-                var label = $"[{RespawnCalculator.ExpansionShortName(m.Expansion)}] {m.Name} — {client.GetZoneName(m.TerritoryId)}";
-                if (ImGui.Selectable(label, m.MobId == selectedMob.MobId))
+                bool isSel = m.MobId == selectedMob.MobId;
+                if (ImGui.Selectable($"##gm_{m.MobId}", isSel))
                 {
                     selectedGuideMobId = m.MobId;
                     config.FollowCurrentZone = false;
                 }
+                ImGui.SameLine();
+                ImGui.TextUnformatted($"[{RespawnCalculator.ExpansionShortName(m.Expansion)}] {m.Name}");
+                ImGui.SameLine();
+                ImGui.TextDisabled($"[{client.GetZoneName(m.TerritoryId)}]");
             }
             ImGui.EndCombo();
         }
@@ -815,6 +896,12 @@ public sealed class MainWindow : Window
         var instSuffix = selectedGuideInstanceId > 0 ? $" • Inst {selectedGuideInstanceId}" : "";
         ImGui.TextDisabled($"({client.GetZoneName(selectedMob.TerritoryId)}{instSuffix} • Trigger: {selectedMob.TriggerType.ToUpperInvariant()})");
 
+        var guideCond = weatherService.GetSpawnConditionWindow(selectedMob.MobId, selectedMob.TerritoryId, nowUtc);
+        if (guideCond != null)
+        {
+            DrawConditionBadge(guideCond, nowUtc);
+        }
+
         ImGui.SetNextItemWidth(220);
         if (DrawClickableCycleBar(cycle))
         {
@@ -842,10 +929,18 @@ public sealed class MainWindow : Window
 
         ImGui.Spacing();
 
+        bool showWeatherTable = WeatherForecastService.NeedsWeatherTable(selectedMob.MobId);
+        bool showMoonInfo = WeatherForecastService.NeedsMoonInfo(selectedMob.MobId);
+        bool showEtInfo = WeatherForecastService.NeedsEorzeanTimeInfo(selectedMob.MobId);
+        bool showEnvSection = guideCond != null || showWeatherTable || showMoonInfo || showEtInfo;
+
         // Spawn Condition card + detailed tips
         ImGui.TextColored(new Vector4(0.95f, 0.82f, 0.35f, 1f), "How to Spawn");
         var tips = selectedMob.SpawnTips;
-        float boxHeight = (tips != null && tips.Count > 0) ? 145f : 64f;
+        float defaultBoxHeight = (tips != null && tips.Count > 0) ? 145f : 64f;
+        float boxHeight = showEnvSection
+            ? defaultBoxHeight
+            : Math.Max(defaultBoxHeight, ImGui.GetContentRegionAvail().Y - 52f);
         ImGui.BeginChild("##SpawnCondBox", new Vector2(0, boxHeight), true);
         var condText = string.IsNullOrWhiteSpace(selectedMob.SpawnConditionSummary)
             ? "No spawn condition notes recorded yet."
@@ -879,17 +974,70 @@ public sealed class MainWindow : Window
             $"Sonar Mapping ({client.GetWorldName(selectedGuideWorldId)}): " +
             $"{eliminated.Count} / {sharedTotal} shared points eliminated   |   {nonBCount} Non-B / S-exclusive points");
 
+        if (!showEnvSection)
+        {
+            return;
+        }
+
         ImGui.Spacing();
         ImGui.Separator();
         ImGui.Spacing();
 
-        // Live Eorzean Clock & Moon Phase
-        ImGui.TextColored(new Vector4(0.55f, 0.85f, 0.98f, 1f), "Eorzean Time, Moon Phase & Zone Weather Forecast");
-        var newMoonText = clock.IsNewMoon ? "ACTIVE NOW" : $"in {RespawnCalculator.FormatShortSpan(clock.TimeUntilNextNewMoon)}";
-        var fullMoonText = clock.IsFullMoon ? "ACTIVE NOW" : $"in {RespawnCalculator.FormatShortSpan(clock.TimeUntilNextFullMoon)}";
-        ImGui.TextUnformatted(
-            $"ET {clock.EorzeanHour:D2}:{clock.EorzeanMinute:D2}  |  Moon Day {clock.MoonDay}/32 ({clock.MoonPhaseName})  |  " +
-            $"New Moon: {newMoonText}  |  Full Moon: {fullMoonText}");
+        var envHeading = (showWeatherTable, showMoonInfo, showEtInfo) switch
+        {
+            (true, true, _) => "Spawn Condition, Moon Phase & Zone Weather Forecast",
+            (true, false, _) => "Spawn Condition & Zone Weather Forecast",
+            (false, true, _) => "Spawn Condition, Eorzean Time & Moon Phase",
+            _ => "Eorzean Time Window",
+        };
+        ImGui.TextColored(new Vector4(0.55f, 0.85f, 0.98f, 1f), envHeading);
+
+        if (guideCond != null)
+        {
+            if (guideCond.IsActive)
+            {
+                var rem = guideCond.ActiveEndUtc - nowUtc;
+                ImGui.TextColored(new Vector4(0.35f, 0.90f, 0.50f, 1f),
+                    $"ACTIVE NOW for {RespawnCalculator.FormatShortSpan(rem)}  (ends {guideCond.ActiveEndUtc.ToLocalTime():HH:mm})  •  {guideCond.ConditionLabel}");
+            }
+            else
+            {
+                var wait = guideCond.ActiveStartUtc - nowUtc;
+                ImGui.TextUnformatted(
+                    $"Next condition in {RespawnCalculator.FormatShortSpan(wait)}  ({RespawnCalculator.FormatRelativeDate(guideCond.ActiveStartUtc, nowUtc)} – {guideCond.ActiveEndUtc.ToLocalTime():HH:mm})  •  {guideCond.ConditionLabel}");
+            }
+        }
+
+        if (showMoonInfo)
+        {
+            var newMoonText = clock.IsNewMoon ? "ACTIVE NOW" : $"in {RespawnCalculator.FormatShortSpan(clock.TimeUntilNextNewMoon)}";
+            var fullMoonText = clock.IsFullMoon ? "ACTIVE NOW" : $"in {RespawnCalculator.FormatShortSpan(clock.TimeUntilNextFullMoon)}";
+            ImGui.TextUnformatted(
+                $"ET {clock.EorzeanHour:D2}:{clock.EorzeanMinute:D2}  |  Moon Day {clock.MoonDay}/32 ({clock.MoonPhaseName})  |  " +
+                $"New Moon: {newMoonText}  |  Full Moon: {fullMoonText}");
+        }
+        else if (showEtInfo)
+        {
+            bool isGammaNight = clock.EorzeanHour >= 17 || clock.EorzeanHour < 8;
+            ImGui.TextUnformatted($"ET {clock.EorzeanHour:D2}:{clock.EorzeanMinute:D2}");
+            if (selectedMob.MobId == WeatherForecastService.MobGamma)
+            {
+                ImGui.SameLine();
+                if (isGammaNight)
+                {
+                    ImGui.TextColored(new Vector4(0.35f, 0.90f, 0.50f, 1f), " • Night window ACTIVE (17:00–08:00 ET)");
+                }
+                else
+                {
+                    ImGui.TextDisabled(" • Daytime (spawns 17:00–08:00 ET)");
+                }
+            }
+        }
+
+        if (!showWeatherTable)
+        {
+            return;
+        }
 
         ImGui.Spacing();
 
@@ -929,10 +1077,68 @@ public sealed class MainWindow : Window
                 ImGui.TextUnformatted($"{w.RealStartUtc.ToLocalTime():HH:mm} – {w.RealEndUtc.ToLocalTime():HH:mm}");
 
                 ImGui.TableNextColumn();
-                ImGui.TextUnformatted(w.WeatherName);
+                if (WeatherForecastService.IsWeatherMatchingMob(selectedMob.MobId, w.WeatherId))
+                {
+                    ImGui.TextColored(new Vector4(0.38f, 0.92f, 0.48f, 1f), w.WeatherName);
+                }
+                else
+                {
+                    ImGui.TextUnformatted(w.WeatherName);
+                }
             }
 
             ImGui.EndTable();
+        }
+    }
+
+    private static void DrawConditionBadge(SpawnConditionWindow cond, DateTimeOffset nowUtc)
+    {
+        var span = cond.IsActive ? (cond.ActiveEndUtc - nowUtc) : (cond.ActiveStartUtc - nowUtc);
+        if (span < TimeSpan.Zero) span = TimeSpan.Zero;
+
+        string durText;
+        if (span.TotalDays >= 1) durText = $"{(int)span.TotalDays}d {span.Hours}h";
+        else if (span.TotalHours >= 10) durText = $"{(int)Math.Round(span.TotalHours)}h";
+        else if (span.TotalHours >= 1) durText = span.Minutes > 0 ? $"{(int)span.TotalHours}h {span.Minutes}m" : $"{(int)span.TotalHours}h";
+        else if (span.TotalMinutes >= 1) durText = $"{(int)span.TotalMinutes}m";
+        else durText = $"{Math.Max(1, span.Seconds)}s";
+
+        ImGui.SameLine(0, 6);
+        ImGui.TextDisabled(cond.IsActive ? "For" : "In");
+        ImGui.SameLine(0, 4);
+
+        var textSize = ImGui.CalcTextSize(durText);
+        const float padX = 6f;
+        const float padY = 1f;
+        var pos = ImGui.GetCursorScreenPos();
+        var pillSize = new Vector2(textSize.X + padX * 2f, textSize.Y + padY * 2f);
+        var pMin = new Vector2(pos.X, pos.Y - padY);
+        var pMax = pMin + pillSize;
+
+        uint bgCol = cond.IsActive ? 0xFF3E9C45 : 0xFF4A4C52; // ABGR: Green when active, muted grey when upcoming
+        uint txtCol = cond.IsActive ? 0xFFFFFFFF : 0xFFE6E6EC;
+
+        var dl = ImGui.GetWindowDrawList();
+        dl.AddRectFilled(pMin, pMax, bgCol, 6f);
+        dl.AddText(new Vector2(pMin.X + padX, pMin.Y + padY), txtCol, durText);
+
+        ImGui.Dummy(new Vector2(pillSize.X, textSize.Y));
+        if (ImGui.IsItemHovered())
+        {
+            ImGui.BeginTooltip();
+            if (cond.IsActive)
+            {
+                ImGui.TextColored(new Vector4(0.42f, 0.92f, 0.46f, 1f), $"Condition ACTIVE — {cond.ConditionLabel}");
+                ImGui.TextUnformatted($"Remaining: {RespawnCalculator.FormatShortSpan(span)} (ends {cond.ActiveEndUtc.ToLocalTime():HH:mm})");
+            }
+            else
+            {
+                ImGui.TextColored(new Vector4(0.95f, 0.85f, 0.45f, 1f), $"Condition upcoming — {cond.ConditionLabel}");
+                ImGui.TextUnformatted($"Starts {RespawnCalculator.FormatRelativeDate(cond.ActiveStartUtc, nowUtc)} (in {RespawnCalculator.FormatShortSpan(span)})");
+                var winLen = cond.ActiveEndUtc - cond.ActiveStartUtc;
+                ImGui.TextDisabled($"Window: {cond.ActiveStartUtc.ToLocalTime():HH:mm} – {cond.ActiveEndUtc.ToLocalTime():HH:mm} ({RespawnCalculator.FormatShortSpan(winLen)})");
+            }
+            ImGui.EndTooltip();
         }
     }
 
