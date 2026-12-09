@@ -38,6 +38,7 @@ public sealed class WeatherForecastService
 {
     public const uint MobLaideronnette = 2953;
     public const uint MobMindflayer = 2955;
+    public const uint MobThousandCastTheda = 2956;
     public const uint MobZonaSeeker = 2957;
     public const uint MobCroakadile = 2963;
     public const uint MobTheGarlok = 2964;
@@ -65,7 +66,8 @@ public sealed class WeatherForecastService
     }
 
     public static bool HasTrackedCondition(uint mobId) => mobId is
-        MobLaideronnette or MobTheGarlok or MobMindflayer or MobCroakadile or MobKirlirger;
+        MobLaideronnette or MobTheGarlok or MobMindflayer or MobCroakadile or MobKirlirger
+        or MobThousandCastTheda or MobZonaSeeker;
 
     public static bool NeedsWeatherTable(uint mobId) => mobId is
         MobLaideronnette or MobTheGarlok or MobKirlirger or MobZonaSeeker;
@@ -74,7 +76,7 @@ public sealed class WeatherForecastService
         MobMindflayer or MobCroakadile or MobKirlirger or MobOkina;
 
     public static bool NeedsEorzeanTimeInfo(uint mobId) => mobId is
-        MobMindflayer or MobCroakadile or MobKirlirger or MobOkina or MobGamma;
+        MobMindflayer or MobCroakadile or MobKirlirger or MobOkina or MobGamma or MobThousandCastTheda;
 
     public static bool IsWeatherMatchingMob(uint mobId, uint weatherId) => mobId switch
     {
@@ -167,6 +169,15 @@ public sealed class WeatherForecastService
             MobMindflayer => ComputeMindflayerCondition(nowUnix),
             MobCroakadile => ComputeCroakadileCondition(nowUnix),
             MobKirlirger => ComputeKirlirgerCondition(territoryId, nowUnix),
+            MobThousandCastTheda => ComputeDailyEorzeanHourCondition(
+                nowUnix, startEtHour: 17, endEtHour: 21,
+                label: "Judgeray (ET 17:00–21:00)"),
+            MobZonaSeeker => ComputeWeatherStreakCondition(
+                territoryId, nowUnix,
+                isMatching: wid => wid is WeatherClearSkies or WeatherFairSkies,
+                requiredDurationSec: 0,
+                maxLookbackWindows: 20,
+                label: "Glimmerscale (Clear / Fair Skies)"),
             _ => null,
         };
 
@@ -346,6 +357,36 @@ public sealed class WeatherForecastService
             DateTimeOffset.FromUnixTimeSeconds(fallback),
             DateTimeOffset.FromUnixTimeSeconds(fallback + 10 * RealSecondsPerEorzeanHour),
             "Full Moon Night (ET 17:00–03:00)");
+    }
+
+    private static SpawnConditionWindow ComputeDailyEorzeanHourCondition(
+        long nowUnix,
+        int startEtHour,
+        int endEtHour,
+        string label)
+    {
+        long curDay = nowUnix / RealSecondsPerEorzeanDay;
+        for (int offset = 0; offset <= 1; offset++)
+        {
+            long dayBase = (curDay + offset) * RealSecondsPerEorzeanDay;
+            long s = dayBase + startEtHour * RealSecondsPerEorzeanHour;
+            long e = dayBase + endEtHour * RealSecondsPerEorzeanHour;
+            if (e > nowUnix)
+            {
+                return new SpawnConditionWindow(
+                    IsActive: nowUnix >= s,
+                    ActiveStartUtc: DateTimeOffset.FromUnixTimeSeconds(s),
+                    ActiveEndUtc: DateTimeOffset.FromUnixTimeSeconds(e),
+                    ConditionLabel: label);
+            }
+        }
+
+        long fallbackDay = (curDay + 1) * RealSecondsPerEorzeanDay;
+        return new SpawnConditionWindow(
+            false,
+            DateTimeOffset.FromUnixTimeSeconds(fallbackDay + startEtHour * RealSecondsPerEorzeanHour),
+            DateTimeOffset.FromUnixTimeSeconds(fallbackDay + endEtHour * RealSecondsPerEorzeanHour),
+            label);
     }
 
     private SpawnConditionWindow? ComputeKirlirgerCondition(uint territoryId, long nowUnix)
