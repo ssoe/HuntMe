@@ -7,9 +7,11 @@ Backend powered by HoneyHunts.
 Join the Honeyhunts community [discord here](https://discord.gg/UyrtANCDyG)
 
 ## Screenshots
+<img width="1270" height="896" alt="Respawn tracker" src="https://github.com/user-attachments/assets/006b49fe-6ab7-490a-9250-437a1a62fa1a" />
+<img width="1476" height="581" alt="Spawn guide" src="https://github.com/user-attachments/assets/9c1df93b-9600-4ebc-94b5-41b4e1d67478" />
+<img width="1276" height="883" alt="mapping" src="https://github.com/user-attachments/assets/2222cec0-1dc2-4940-a724-a2e9c92b96b0" />
+<img width="579" height="299" alt="settings" src="https://github.com/user-attachments/assets/ce59ae99-5b5a-49f3-bbcc-58ed333acb17" />
 
-
-_Screenshots coming soon._
 
 ## Installation
 
@@ -20,6 +22,7 @@ _Screenshots coming soon._
 ```text
 https://raw.githubusercontent.com/ssoe/HuntMe/main/repo.json
 ```
+
 
 4. Open `/xlplugins`, search for **HuntMe**, and install it.
 
