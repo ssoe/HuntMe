@@ -19,7 +19,7 @@ public sealed class MapRenderer
     private readonly HuntMeClient client;
     private readonly MapTextureService mapTextures;
     private readonly AetheryteMapService aetherytes;
-    private readonly TeleporterIpcService teleporter;
+    private readonly TeleporterService teleporter;
     private readonly IClientState clientState;
     private readonly IObjectTable objectTable;
     private readonly IGameGui gameGui;
@@ -27,11 +27,9 @@ public sealed class MapRenderer
     // Local-only manual eliminations (never sent to server)
     private readonly HashSet<MappingNodeKey> manualMarkedPoints = new();
 
-    // Teleport confirmation modal state
-    private ZoneAetheryte? pendingTeleportAetheryte;
-    private string pendingTeleportZoneName = string.Empty;
-    private string? pendingTeleportError;
-    private bool openTeleportModal;
+    // Transient teleport notice (shown briefly if native teleport is rejected, e.g. in combat or unattuned)
+    private string? teleportNotice;
+    private DateTimeOffset teleportNoticeUntilUtc;
 
     private uint selectedTerritoryId;
     private ushort selectedWorldId;
@@ -51,7 +49,7 @@ public sealed class MapRenderer
         HuntMeClient client,
         MapTextureService mapTextures,
         AetheryteMapService aetherytes,
-        TeleporterIpcService teleporter,
+        TeleporterService teleporter,
         IClientState clientState,
         IObjectTable objectTable,
         IGameGui gameGui)
@@ -347,6 +345,11 @@ public sealed class MapRenderer
         }
 
         ImGui.TextDisabled($"| Remaining: {remainingCandidates.Count}/{points.Count} (Server: {serverClearedCount}, Local: {localMarkedCount}) | Left-Click=Mark, Right-Click=Flag");
+        if (!string.IsNullOrEmpty(teleportNotice) && DateTimeOffset.UtcNow < teleportNoticeUntilUtc)
+        {
+            ImGui.SameLine();
+            ImGui.TextColored(new Vector4(0.96f, 0.42f, 0.35f, 1f), $"| {teleportNotice}");
+        }
 
         ImGui.Separator();
 
@@ -552,7 +555,7 @@ public sealed class MapRenderer
 
         // Handle Left-Click (without drag):
         //   - On a spawn point -> toggle local-only Yellow mark
-        //   - On an Aetheryte  -> open Teleport confirmation dialog (via Teleporter plugin IPC)
+        //   - On an Aetheryte  -> immediately invoke native in-game Teleport
         if (clickReleasedWithoutDrag && !hoveredSRank)
         {
             if (hoveredPoint != null && hoveredNode == null)
@@ -565,10 +568,16 @@ public sealed class MapRenderer
             }
             else if (hoveredPoint == null && hoveredAetheryte != null)
             {
-                pendingTeleportAetheryte = hoveredAetheryte;
-                pendingTeleportZoneName = selectedZone.Name;
-                pendingTeleportError = null;
-                openTeleportModal = true;
+                var tpInfo = teleporter.GetTeleportInfo(hoveredAetheryte.AetheryteId);
+                if (teleporter.TryTeleport(hoveredAetheryte.AetheryteId, tpInfo.SubIndex, out var err))
+                {
+                    teleportNotice = null;
+                }
+                else if (!string.IsNullOrEmpty(err))
+                {
+                    teleportNotice = err;
+                    teleportNoticeUntilUtc = DateTimeOffset.UtcNow.AddSeconds(3.5);
+                }
             }
         }
 
@@ -656,8 +665,13 @@ public sealed class MapRenderer
             {
                 var costStr = tpInfo.GilCost == 0 ? "Free" : $"{tpInfo.GilCost:N0} gil";
                 ImGui.TextUnformatted($"Teleport Cost: {costStr}");
+                ImGui.TextDisabled("Left-click to teleport  |  Right-click to place flag");
             }
-            ImGui.TextDisabled("Left-click to teleport  |  Right-click to place flag");
+            else
+            {
+                ImGui.TextColored(new Vector4(0.95f, 0.45f, 0.35f, 1f), "Not attuned");
+                ImGui.TextDisabled("Right-click to place flag");
+            }
             ImGui.EndTooltip();
 
             if (ImGui.IsMouseClicked(ImGuiMouseButton.Right))
@@ -671,89 +685,6 @@ public sealed class MapRenderer
         }
 
         DrawLegendRow();
-        DrawTeleportConfirmModal(idSuffix);
-    }
-
-    private void DrawTeleportConfirmModal(string idSuffix)
-    {
-        var modalId = $"Teleport##HuntMeTeleportConfirm_{idSuffix}";
-        if (openTeleportModal)
-        {
-            ImGui.OpenPopup(modalId);
-            openTeleportModal = false;
-        }
-
-        var center = ImGui.GetMainViewport().GetCenter();
-        ImGui.SetNextWindowPos(center, ImGuiCond.Appearing, new Vector2(0.5f, 0.5f));
-        ImGui.SetNextWindowSizeConstraints(new Vector2(340, 0), new Vector2(420, 300));
-
-        if (!ImGui.BeginPopupModal(modalId, ImGuiWindowFlags.AlwaysAutoResize))
-            return;
-
-        if (pendingTeleportAetheryte is not { } aeth)
-        {
-            ImGui.CloseCurrentPopup();
-            ImGui.EndPopup();
-            return;
-        }
-
-        bool ipcReady = teleporter.IsTeleporterAvailable();
-        var tpInfo = teleporter.GetTeleportInfo(aeth.AetheryteId);
-
-        ImGui.TextUnformatted($"Teleport to {aeth.Name}?");
-        ImGui.TextDisabled($"{pendingTeleportZoneName}  ({aeth.MapX.ToString("F1", CultureInfo.InvariantCulture)}, {aeth.MapY.ToString("F1", CultureInfo.InvariantCulture)})");
-        ImGui.Spacing();
-
-        if (tpInfo.IsAttuned)
-        {
-            var costLabel = tpInfo.GilCost == 0 ? "Cost: Free" : $"Cost: {tpInfo.GilCost:N0} gil";
-            ImGui.TextColored(new Vector4(0.95f, 0.85f, 0.35f, 1f), costLabel);
-        }
-        else
-        {
-            ImGui.TextColored(new Vector4(0.95f, 0.45f, 0.35f, 1f), "This aetheryte is not currently available/attuned.");
-        }
-
-        if (!ipcReady)
-        {
-            ImGui.Spacing();
-            ImGui.TextColored(new Vector4(0.95f, 0.45f, 0.35f, 1f), "Requires the 'Teleporter' plugin to be installed & enabled.");
-        }
-
-        if (!string.IsNullOrEmpty(pendingTeleportError))
-        {
-            ImGui.Spacing();
-            ImGui.TextColored(new Vector4(0.95f, 0.40f, 0.35f, 1f), pendingTeleportError);
-        }
-
-        ImGui.Spacing();
-        ImGui.Separator();
-        ImGui.Spacing();
-
-        bool canTeleport = ipcReady && tpInfo.IsAttuned;
-        if (!canTeleport) ImGui.BeginDisabled();
-        if (ImGui.Button("Yes", new Vector2(110, 0)))
-        {
-            if (teleporter.TryTeleport(aeth.AetheryteId, tpInfo.SubIndex, out var err))
-            {
-                pendingTeleportError = null;
-                ImGui.CloseCurrentPopup();
-            }
-            else
-            {
-                pendingTeleportError = err;
-            }
-        }
-        if (!canTeleport) ImGui.EndDisabled();
-
-        ImGui.SameLine();
-        if (ImGui.Button("No", new Vector2(110, 0)) || ImGui.IsKeyPressed(ImGuiKey.Escape))
-        {
-            pendingTeleportError = null;
-            ImGui.CloseCurrentPopup();
-        }
-
-        ImGui.EndPopup();
     }
 
     private bool HandleZoomAndPan(bool isHovered, Vector2 mousePos, Vector2 topLeft, float side, float wheel)

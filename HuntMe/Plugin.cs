@@ -26,7 +26,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly WeatherForecastService weatherService;
     private readonly MapTextureService mapTextures;
     private readonly AetheryteMapService aetherytes;
-    private readonly TeleporterIpcService teleporter;
+    private readonly TeleporterService teleporter;
     private readonly MapRenderer mapRenderer;
     private readonly MainWindow mainWindow;
     private readonly MapWindow mapWindow;
@@ -56,7 +56,7 @@ public sealed class Plugin : IDalamudPlugin
         weatherService = new WeatherForecastService(dataManager);
         mapTextures = new MapTextureService(textureProvider);
         aetherytes = new AetheryteMapService(dataManager, textureProvider);
-        teleporter = new TeleporterIpcService(pluginInterface, aetheryteList, pluginLog);
+        teleporter = new TeleporterService(aetheryteList, pluginLog);
         mapRenderer = new MapRenderer(config, client, mapTextures, aetherytes, teleporter, clientState, objectTable, gameGui);
 
         configWindow = new ConfigWindow(config, client);

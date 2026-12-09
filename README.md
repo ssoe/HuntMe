@@ -1,6 +1,6 @@
 # HuntMe
 
-A Dalamud plugin for **Final Fantasy XIV** (API 15) providing live S-Rank respawn tracking, a spawn condition guide with local Eorzean time/moon/weather forecasting, and an interactive S-Rank zone mapping companion.
+A Dalamud plugin for **Final Fantasy XIV** providing live S-Rank respawn tracking, a spawn condition guide with Eorzean time/moon/weather forecasting, and an interactive S-Rank mapping companion.
 
 Backend powered by HoneyHunts.
 
@@ -12,7 +12,6 @@ Join the Honeyhunts community [discord here](https://discord.gg/UyrtANCDyG)
 <img width="1276" height="883" alt="mapping" src="https://github.com/user-attachments/assets/2222cec0-1dc2-4940-a724-a2e9c92b96b0" />
 <img width="579" height="299" alt="settings" src="https://github.com/user-attachments/assets/ce59ae99-5b5a-49f3-bbcc-58ed333acb17" />
 
-
 ## Installation
 
 1. In-game, open Dalamud settings with `/xlsettings`.
@@ -22,7 +21,6 @@ Join the Honeyhunts community [discord here](https://discord.gg/UyrtANCDyG)
 ```text
 https://raw.githubusercontent.com/ssoe/HuntMe/main/repo.json
 ```
-
 
 4. Open `/xlplugins`, search for **HuntMe**, and install it.
 
@@ -35,14 +33,14 @@ https://raw.githubusercontent.com/ssoe/HuntMe/main/repo.json
   - High-resolution in-game zone maps with zoom, pan, and live player position arrow.
   - Automatic elimination of B-Rank, A-Rank, and previous S-Rank spawn points, highlighting the final remaining spot when mapping is complete.
   - Local manual spawn-point toggling (left-click) and in-game map flag placement (right-click).
-  - Native Aetheryte icons with hover details and click-to-teleport support (via [Teleporter](https://github.com/pohky/TeleporterPlugin) IPC when installed).
+  - Native Aetheryte icons with hover details and one-click built-in Teleport support.
 
 ## Commands
 
-| Command | Description |
-| --- | --- |
-| `/huntme` or `/hm` | Toggle the main HuntMe window |
-| `/hmap` | Toggle the S-Rank Map window |
+| Command               | Description                           |
+| --------------------- | ------------------------------------- |
+| `/huntme` or `/hm`    | Toggle the main HuntMe window         |
+| `/hmap`               | Toggle the S-Rank Map window          |
 | `/hmc` or `/hmconfig` | Toggle Data Center selection settings |
 
 ## Architecture & Server → Client Communication
@@ -52,7 +50,8 @@ HuntMe is **strictly read-only** from the game client's perspective. The plugin 
 ### What the Client Sends
 
 The plugin only performs HTTP `GET` requests containing:
-- The Data Center ID(s) you chose to track (`?dcIds=...`, auto-detected from your current world or selected in `/hmc` / `/hmconfig`).
+
+- The Data Center ID(s) you chose to track (`?dcIds=...`, auto-detected from your current world or selected in `/hmc`).
 - Standard caching/resume headers (`If-None-Match` ETag and `Last-Event-ID`).
 - A read-only bearer token embedded at release build time.
 
@@ -75,13 +74,6 @@ On startup (or when you change Data Centers), the client syncs in three steps:
      - `zone_instances_update` — Updates active zone instance counts across patches.
 
 If the connection drops, the client automatically reconnects with exponential backoff (`2s`–`60s`) and resumes via `Last-Event-ID`.
-
-### What Stays 100% Local
-
-- Respawn percentage & ETA calculations.
-- Eorzean Time, Moon Phase, and Weather forecasts.
-- Zone map textures (loaded directly from your local game files via Lumina).
-- Manual yellow map markers, map flags.
 
 ## Building Locally
 

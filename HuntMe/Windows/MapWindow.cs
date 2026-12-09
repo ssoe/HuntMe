@@ -5,7 +5,7 @@ using Dalamud.Interface.Windowing;
 namespace HuntMe.Windows;
 
 /// <summary>
-/// Standalone pop-out S-Rank Mapping window toggled via '/hm map' or the 'Pop Out' button.
+/// Standalone pop-out S-Rank Mapping window toggled via '/hmap' or the 'Pop Out' button.
 /// </summary>
 public sealed class MapWindow : Window
 {
