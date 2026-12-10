@@ -2,7 +2,7 @@
   "Author": "ssoe",
   "Name": "HuntMe",
   "InternalName": "HuntMe",
-  "Punchline": "S-Rank tracker, spawn guide, and S-rank mapping.",
+  "Punchline": "S-rank Spawn helper, because who needs websites.",
   "Description": "Displays live S-rank respawn cycles, spawn conditions, weather forecasts, and S-rank zone mapping.",
   "ApplicableVersion": "any",
   "RepoUrl": "https://github.com/ssoe/HuntMe",

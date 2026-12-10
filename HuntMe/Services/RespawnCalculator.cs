@@ -60,7 +60,7 @@ public static class RespawnCalculator
 
         long minSec = isPostMaint ? mob.MaintMinSec : mob.NormalMinSec;
         long maxSec = isPostMaint ? mob.MaintMaxSec : mob.NormalMaxSec;
-        if (minSec <= 0 || maxSec <= minSec)
+        if (minSec <= 0 || maxSec < minSec)
         {
             return new ComputedCycle(
                 CyclePhase.Unknown, isPostMaint, 0f, 0.0, "UNKNOWN", "No timer data",
@@ -90,7 +90,9 @@ public static class RespawnCalculator
         }
 
         var openSpanSec = (double)(maxSec - minSec);
-        var openPct = Math.Max(0.0, ((elapsedSec - minSec) / openSpanSec) * 100.0);
+        var openPct = openSpanSec > 0
+            ? Math.Max(0.0, ((elapsedSec - minSec) / openSpanSec) * 100.0)
+            : 100.0;
 
         if (elapsedSec < maxSec)
         {
