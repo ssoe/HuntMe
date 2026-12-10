@@ -986,9 +986,10 @@ public sealed class MainWindow : Window
         var envHeading = (showWeatherTable, showMoonInfo, showEtInfo) switch
         {
             (true, true, _) => "Spawn Condition, Moon Phase & Zone Weather Forecast",
-            (true, false, _) => "Spawn Condition & Zone Weather Forecast",
+            (true, false, true) => "Spawn Condition, Eorzean Time & Zone Weather Forecast",
+            (true, false, false) => "Spawn Condition & Zone Weather Forecast",
             (false, true, _) => "Spawn Condition, Eorzean Time & Moon Phase",
-            _ => "Eorzean Time Window",
+            _ => "Spawn Condition & Eorzean Time",
         };
         ImGui.TextColored(new Vector4(0.55f, 0.85f, 0.98f, 1f), envHeading);
 
@@ -1018,20 +1019,7 @@ public sealed class MainWindow : Window
         }
         else if (showEtInfo)
         {
-            bool isGammaNight = clock.EorzeanHour >= 17 || clock.EorzeanHour < 8;
-            ImGui.TextUnformatted($"ET {clock.EorzeanHour:D2}:{clock.EorzeanMinute:D2}");
-            if (selectedMob.MobId == WeatherForecastService.MobGamma)
-            {
-                ImGui.SameLine();
-                if (isGammaNight)
-                {
-                    ImGui.TextColored(new Vector4(0.35f, 0.90f, 0.50f, 1f), " • Night window ACTIVE (17:00–08:00 ET)");
-                }
-                else
-                {
-                    ImGui.TextDisabled(" • Daytime (spawns 17:00–08:00 ET)");
-                }
-            }
+            ImGui.TextUnformatted($"Current Eorzean Time: ET {clock.EorzeanHour:D2}:{clock.EorzeanMinute:D2}");
         }
 
         if (!showWeatherTable)
