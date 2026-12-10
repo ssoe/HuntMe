@@ -3,7 +3,7 @@
     "Author": "ssoe",
     "Name": "HuntMe",
     "InternalName": "HuntMe",
-    "AssemblyVersion": "0.1.6.0",
+    "AssemblyVersion": "0.1.7.0",
     "Description": "Displays live S-rank respawn cycles, spawn conditions, weather forecasts, and S-rank zone mapping.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/ssoe/HuntMe",
@@ -18,11 +18,11 @@
     "LoadSync": false,
     "CanUnloadAsync": false,
     "LoadPriority": 0,
-    "Punchline": "S-Rank tracker, spawn guide, and S-rank mapping.",
+    "Punchline": "S-rank Spawn helper, because who needs websites.",
     "AcceptsFeedback": true,
-    "LastUpdate": 1796905314,
-    "DownloadLinkInstall": "https://github.com/ssoe/HuntMe/releases/download/v0.1.6/latest.zip",
-    "DownloadLinkUpdate": "https://github.com/ssoe/HuntMe/releases/download/v0.1.6/latest.zip",
-    "DownloadLinkTesting": "https://github.com/ssoe/HuntMe/releases/download/v0.1.6/latest.zip"
+    "LastUpdate": 1796909674,
+    "DownloadLinkInstall": "https://github.com/ssoe/HuntMe/releases/download/v0.1.7/latest.zip",
+    "DownloadLinkUpdate": "https://github.com/ssoe/HuntMe/releases/download/v0.1.7/latest.zip",
+    "DownloadLinkTesting": "https://github.com/ssoe/HuntMe/releases/download/v0.1.7/latest.zip"
   }
 ]
