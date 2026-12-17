@@ -484,32 +484,30 @@ public sealed class MainWindow : Window
             ImGui.CalcTextSize("Actions").X,
             SmallBtnW("Guide") + SmallBtnW("Map") + SmallBtnW("Flag") + style.ItemSpacing.X * 2f) + cellPad;
 
-        float totalMinW = dcMinW + worldMinW + sRankMinW + cycleMinW + etaMinW + actionsMinW;
-        float usableW = ImGui.GetContentRegionAvail().X - style.ScrollbarSize;
-        float innerWidth = usableW < totalMinW ? totalMinW : 0f;
+        float cycleInitW = Math.Max(cycleMinW, 240f);
 
         const ImGuiTableFlags flags =
             ImGuiTableFlags.Borders
             | ImGuiTableFlags.RowBg
             | ImGuiTableFlags.Resizable
-            | ImGuiTableFlags.SizingStretchProp
+            | ImGuiTableFlags.SizingFixedFit
             | ImGuiTableFlags.ScrollX
             | ImGuiTableFlags.ScrollY;
 
         int colCount = multiDc ? 6 : 5;
-        var tableId = multiDc ? "##HuntMeSRankTableV2_Multi" : "##HuntMeSRankTableV2_Single";
-        if (!ImGui.BeginTable(tableId, colCount, flags, new Vector2(0, 0), innerWidth)) return;
+        var tableId = multiDc ? "##HuntMeSRankTableV5_Multi" : "##HuntMeSRankTableV5_Single";
+        if (!ImGui.BeginTable(tableId, colCount, flags, new Vector2(0, 0))) return;
 
         ImGui.TableSetupScrollFreeze(0, 1);
         if (multiDc)
         {
-            ImGui.TableSetupColumn("DC", ImGuiTableColumnFlags.WidthStretch, dcMinW);
+            ImGui.TableSetupColumn("DC", ImGuiTableColumnFlags.WidthFixed, dcMinW);
         }
-        ImGui.TableSetupColumn("World", ImGuiTableColumnFlags.WidthStretch, worldMinW);
-        ImGui.TableSetupColumn("S-Rank", ImGuiTableColumnFlags.WidthStretch, sRankMinW);
-        ImGui.TableSetupColumn("Respawn Cycle (Click)", ImGuiTableColumnFlags.WidthStretch, cycleMinW);
-        ImGui.TableSetupColumn("ETA / Status", ImGuiTableColumnFlags.WidthStretch, etaMinW);
-        ImGui.TableSetupColumn("Actions", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, actionsMinW);
+        ImGui.TableSetupColumn("World", ImGuiTableColumnFlags.WidthFixed, worldMinW);
+        ImGui.TableSetupColumn("S-Rank", ImGuiTableColumnFlags.WidthFixed, sRankMinW);
+        ImGui.TableSetupColumn("Respawn Cycle (Click)", ImGuiTableColumnFlags.WidthFixed, cycleInitW);
+        ImGui.TableSetupColumn("ETA / Status", ImGuiTableColumnFlags.WidthFixed, etaMinW);
+        ImGui.TableSetupColumn("Actions", ImGuiTableColumnFlags.WidthFixed, actionsMinW);
         ImGui.TableHeadersRow();
 
         foreach (var (world, mob, inst, st, cycle, zoneName) in rows)
