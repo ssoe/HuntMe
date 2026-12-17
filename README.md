@@ -4,7 +4,7 @@ A Dalamud plugin for **Final Fantasy XIV** providing live S-Rank respawn trackin
 
 Backend powered by HoneyHunts.
 
-Join the Honeyhunts community [discord here](https://discord.gg/UyrtANCDyG)
+Join the Honeyhunts community [discord here](https://discord.gg/6sBwsQ3kyN)
 
 ## Screenshots
 <img width="1270" height="896" alt="Respawn tracker" src="https://github.com/user-attachments/assets/006b49fe-6ab7-490a-9250-437a1a62fa1a" />
