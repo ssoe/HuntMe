@@ -11,6 +11,7 @@ Join the Honeyhunts community [discord here](https://discord.gg/6sBwsQ3kyN)
 <img width="1476" height="581" alt="Spawn guide" src="https://github.com/user-attachments/assets/9c1df93b-9600-4ebc-94b5-41b4e1d67478" />
 <img width="1276" height="883" alt="mapping" src="https://github.com/user-attachments/assets/2222cec0-1dc2-4940-a724-a2e9c92b96b0" />
 <img width="579" height="299" alt="settings" src="https://github.com/user-attachments/assets/ce59ae99-5b5a-49f3-bbcc-58ed333acb17" />
+<img width="756" height="735" alt="image" src="https://github.com/user-attachments/assets/cd61bdc9-3663-4f86-85ee-ff08c6ebd7b0" />
 
 ## Installation
 
