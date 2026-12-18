@@ -14,6 +14,8 @@ public sealed class MainWindow : Window
     private readonly HuntMeClient client;
     private readonly WeatherForecastService weatherService;
     private readonly MapRenderer mapRenderer;
+    private readonly KillCounterService killCounter;
+    private readonly KillCounterWindow killCounterWindow;
     private readonly IClientState clientState;
     private readonly IGameGui gameGui;
     private readonly Action openConfig;
@@ -61,6 +63,8 @@ public sealed class MainWindow : Window
         HuntMeClient client,
         WeatherForecastService weatherService,
         MapRenderer mapRenderer,
+        KillCounterService killCounter,
+        KillCounterWindow killCounterWindow,
         IClientState clientState,
         IGameGui gameGui,
         Action openConfig,
@@ -71,6 +75,8 @@ public sealed class MainWindow : Window
         this.client = client;
         this.weatherService = weatherService;
         this.mapRenderer = mapRenderer;
+        this.killCounter = killCounter;
+        this.killCounterWindow = killCounterWindow;
         this.clientState = clientState;
         this.gameGui = gameGui;
         this.openConfig = openConfig;
@@ -931,14 +937,25 @@ public sealed class MainWindow : Window
         bool showMoonInfo = WeatherForecastService.NeedsMoonInfo(selectedMob.MobId);
         bool showEtInfo = WeatherForecastService.NeedsEorzeanTimeInfo(selectedMob.MobId);
         bool showEnvSection = guideCond != null || showWeatherTable || showMoonInfo || showEtInfo;
+        bool hasKillCounter = killCounter.HasCounterForMob(selectedMob.MobId);
 
         // Spawn Condition card + detailed tips
         ImGui.TextColored(new Vector4(0.95f, 0.82f, 0.35f, 1f), "How to Spawn");
         var tips = selectedMob.SpawnTips;
         float defaultBoxHeight = (tips != null && tips.Count > 0) ? 145f : 64f;
-        float boxHeight = showEnvSection
-            ? defaultBoxHeight
-            : Math.Max(defaultBoxHeight, ImGui.GetContentRegionAvail().Y - 52f);
+        float boxHeight;
+        if (showEnvSection)
+        {
+            boxHeight = defaultBoxHeight;
+        }
+        else if (hasKillCounter)
+        {
+            boxHeight = Math.Max(defaultBoxHeight, ImGui.GetContentRegionAvail().Y - 215f);
+        }
+        else
+        {
+            boxHeight = Math.Max(defaultBoxHeight, ImGui.GetContentRegionAvail().Y - 52f);
+        }
         ImGui.BeginChild("##SpawnCondBox", new Vector2(0, boxHeight), true);
         var condText = string.IsNullOrWhiteSpace(selectedMob.SpawnConditionSummary)
             ? "No spawn condition notes recorded yet."
@@ -959,6 +976,13 @@ public sealed class MainWindow : Window
             }
         }
         ImGui.EndChild();
+
+        if (hasKillCounter)
+        {
+            ImGui.Spacing();
+            killCounterWindow.DrawEmbedded(selectedMob.MobId);
+            ImGui.Spacing();
+        }
 
         ImGui.TextDisabled(
             $"Regular Window: {selectedMob.NormalMinSec / 3600.0:0.##}h – {selectedMob.NormalMaxSec / 3600.0:0.##}h   |   " +

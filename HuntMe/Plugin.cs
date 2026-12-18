@@ -12,6 +12,7 @@ public sealed class Plugin : IDalamudPlugin
     private const string PrimaryCommand = "/huntme";
     private const string ShortCommand = "/hm";
     private const string MapCommand = "/hmap";
+    private const string CounterCommand = "/hcount";
     private const string ConfigShortCommand = "/hmc";
     private const string ConfigCommand = "/hmconfig";
 
@@ -28,8 +29,10 @@ public sealed class Plugin : IDalamudPlugin
     private readonly AetheryteMapService aetherytes;
     private readonly TeleporterService teleporter;
     private readonly MapRenderer mapRenderer;
+    private readonly KillCounterService killCounter;
     private readonly MainWindow mainWindow;
     private readonly MapWindow mapWindow;
+    private readonly KillCounterWindow killCounterWindow;
     private readonly ConfigWindow configWindow;
 
     public Plugin(
@@ -42,6 +45,7 @@ public sealed class Plugin : IDalamudPlugin
         ITextureProvider textureProvider,
         IAetheryteList aetheryteList,
         IGameGui gameGui,
+        IFramework framework,
         IPluginLog pluginLog)
     {
         this.pluginInterface = pluginInterface;
@@ -58,14 +62,18 @@ public sealed class Plugin : IDalamudPlugin
         aetherytes = new AetheryteMapService(dataManager, textureProvider);
         teleporter = new TeleporterService(aetheryteList, pluginLog);
         mapRenderer = new MapRenderer(config, client, mapTextures, aetherytes, teleporter, clientState, objectTable, gameGui);
+        killCounter = new KillCounterService(config, clientState, objectTable, dataManager, framework, pluginLog);
 
         configWindow = new ConfigWindow(config, client);
         mapWindow = new MapWindow(mapRenderer);
+        killCounterWindow = new KillCounterWindow(config, killCounter);
         mainWindow = new MainWindow(
             config,
             client,
             weatherService,
             mapRenderer,
+            killCounter,
+            killCounterWindow,
             clientState,
             gameGui,
             openConfig: () => configWindow.IsOpen = true,
@@ -73,6 +81,7 @@ public sealed class Plugin : IDalamudPlugin
 
         windowSystem.AddWindow(mainWindow);
         windowSystem.AddWindow(mapWindow);
+        windowSystem.AddWindow(killCounterWindow);
         windowSystem.AddWindow(configWindow);
 
         var mainCmdInfo = new CommandInfo(OnMainCommand)
@@ -83,6 +92,10 @@ public sealed class Plugin : IDalamudPlugin
         {
             HelpMessage = "Toggle HuntMe S-Rank map window.",
         };
+        var counterCmdInfo = new CommandInfo(OnCounterCommand)
+        {
+            HelpMessage = "Toggle HuntMe S-Rank kill counter window.",
+        };
         var configCmdInfo = new CommandInfo(OnConfigCommand)
         {
             HelpMessage = "Toggle HuntMe settings window.",
@@ -91,6 +104,7 @@ public sealed class Plugin : IDalamudPlugin
         commandManager.AddHandler(PrimaryCommand, mainCmdInfo);
         commandManager.AddHandler(ShortCommand, mainCmdInfo);
         commandManager.AddHandler(MapCommand, mapCmdInfo);
+        commandManager.AddHandler(CounterCommand, counterCmdInfo);
         commandManager.AddHandler(ConfigShortCommand, configCmdInfo);
         commandManager.AddHandler(ConfigCommand, configCmdInfo);
 
@@ -120,6 +134,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void OnMainCommand(string command, string args) => mainWindow.Toggle();
     private void OnMapCommand(string command, string args) => mapWindow.Toggle();
+    private void OnCounterCommand(string command, string args) => killCounterWindow.Toggle();
     private void OnConfigCommand(string command, string args) => configWindow.Toggle();
 
     private void DrawUi() => windowSystem.Draw();
@@ -138,10 +153,12 @@ public sealed class Plugin : IDalamudPlugin
         commandManager.RemoveHandler(PrimaryCommand);
         commandManager.RemoveHandler(ShortCommand);
         commandManager.RemoveHandler(MapCommand);
+        commandManager.RemoveHandler(CounterCommand);
         commandManager.RemoveHandler(ConfigShortCommand);
         commandManager.RemoveHandler(ConfigCommand);
 
         windowSystem.RemoveAllWindows();
+        killCounter.Dispose();
         client.Dispose();
     }
 }

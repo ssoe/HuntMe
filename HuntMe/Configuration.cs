@@ -20,6 +20,9 @@ public class Configuration : IPluginConfiguration
     /// <summary>Automatically switch Spawn Guide & Map to the player's current World and Hunt Zone.</summary>
     public bool FollowCurrentZone { get; set; } = true;
 
+    /// <summary>Keep counting visible kill-trigger mob deaths even while the counter window is closed.</summary>
+    public bool CountKillsInBackground { get; set; } = true;
+
     [NonSerialized]
     private IDalamudPluginInterface? pluginInterface;
 

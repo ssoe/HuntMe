@@ -29,7 +29,7 @@ https://raw.githubusercontent.com/ssoe/HuntMe/main/repo.json
 
 - **Respawn Tracker**: Live S-Rank respawn windows across one or more Data Centers with expansion, world, and status (`Capped`, `Open`, `Closed`) filters, plus an instance-aware **Current Zone** toggle.
 - **Window Details**: Click any respawn bar to inspect last kill time, window open/cap timestamps, and regular vs. post-maintenance timers.
-- **Spawn Guide**: S-Rank trigger conditions, tips, Eorzean Time, Moon Phase, and Weather forecasts.
+- **Spawn Guide**: S-Rank trigger conditions, tips, Eorzean Time, Moon Phase, and Weather forecasts, plus a built-in **Kill Counter** for kill-based S-Ranks (embedded in Spawn Guide or popped out as a standalone window via `/hcount`).
 - **S-Rank Map**:
   - High-resolution in-game zone maps with zoom, pan, and live player position arrow.
   - Automatic elimination of B-Rank, A-Rank, and previous S-Rank spawn points, highlighting the final remaining spot when mapping is complete.
@@ -42,6 +42,7 @@ https://raw.githubusercontent.com/ssoe/HuntMe/main/repo.json
 | --------------------- | ------------------------------------- |
 | `/huntme` or `/hm`    | Toggle the main HuntMe window         |
 | `/hmap`               | Toggle the S-Rank Map window          |
+| `/hcount`             | Toggle the S-Rank Kill Counter window |
 | `/hmc` or `/hmconfig` | Toggle Data Center selection settings |
 
 ## Architecture & Server → Client Communication

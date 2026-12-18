@@ -547,7 +547,7 @@ public sealed class MapRenderer
         if (localPlayer != null)
         {
             var pPos = WorldToScreen(localPlayer.Position.X, localPlayer.Position.Z);
-            DrawPlayerArrow(drawList, pPos, localPlayer.Rotation, Math.Clamp(9.0f * MathF.Sqrt(zoom), 8f, 13.5f));
+            DrawPlayerArrow(drawList, pPos, localPlayer.Rotation, Math.Clamp(6.3f * MathF.Sqrt(zoom), 5.5f, 9.5f));
         }
 
         drawList.AddRect(canvasTopLeft, canvasBottomRight, 0xAAFFFFFF, 0f, ImDrawFlags.None, 1.0f);
@@ -841,7 +841,7 @@ public sealed class MapRenderer
         var rightWing = pos - fwd * (size * 0.75f) + right * (size * 0.85f);
 
         dl.AddTriangleFilled(tip, leftWing, rightWing, 0xFFFFEE33); // ABGR -> Cyan
-        dl.AddTriangle(tip, leftWing, rightWing, 0xFF000000, 1.8f);
+        dl.AddTriangle(tip, leftWing, rightWing, 0xFF000000, 1.5f);
     }
 
     private static void DrawLegendRow()
